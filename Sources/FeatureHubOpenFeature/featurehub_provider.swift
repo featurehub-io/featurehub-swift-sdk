@@ -51,7 +51,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
   private var waiters: [OneShot] = []
   private var listeners: [FeatureHubListener] = []
   // the features that the application knows about
-  private var known: [String: String] = [:]
+  private var known: [String: FeatureState] = [:]
   private var toldStale = false
 
   /// - Parameters:
@@ -275,7 +275,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
         finishWaiting()
       } else if header != nil && (!sendsContext || readiness == .ready || stopped) {
         let now = held()
-        let changed = Set(known.keys).union(now.keys).filter { known[$0] != now[$0] }
+        let changed = Set(known.keys).union(now.keys).filter { differs(known[$0], now[$0]) }
         known = now
         if !changed.isEmpty {
           tracker.send(.configurationChanged(ProviderEventDetails(flagsChanged: changed.sorted())))
@@ -298,9 +298,17 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     }
   }
 
-  // what tells one version of each feature from another
-  private func held() -> [String: String] {
-    Dictionary(config.featureStates.map { ($0.key, "\($0.id) \($0.version ?? 0)") }) { $1 }
+  private func held() -> [String: FeatureState] {
+    Dictionary(config.featureStates.map { ($0.key, $0) }) { $1 }
+  }
+
+  // a server evaluated feature can change without having a new version
+  private func differs(_ old: FeatureState?, _ new: FeatureState?) -> Bool {
+    guard let old = old, let new = new else {
+      return (old == nil) != (new == nil)
+    }
+    return old.version != new.version || old.value != new.value || (old.l ?? false) != (new.l ?? false) || old.v != new.v
+      || old.id != new.id || old.type != new.type
   }
 
   // MARK: evaluation
@@ -359,7 +367,11 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     let phase = self.phase
     lock.unlock()
     switch phase {
-    case .idle, .starting, .timedOut: throw OpenFeatureError.providerNotReadyError
+    case .idle: throw OpenFeatureError.providerNotReadyError
+    case .starting, .timedOut:
+      // the first request may have failed, and with passive polling this is all that makes another
+      config.refreshIfStale()
+      throw OpenFeatureError.providerNotReadyError
     case .fatal: throw OpenFeatureError.providerFatalError(message: "FeatureHub rejected the connection")
     case .running: break
     }

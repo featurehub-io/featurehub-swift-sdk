@@ -134,6 +134,20 @@ final class RepositoryEventTests: XCTestCase {
     XCTAssertFalse(repo.feature("only-stored").exists)
   }
 
+  func testALateDeleteLeavesTheFeatureMadeAgain() throws {
+    func deleted(_ json: String) throws -> FeatureState {
+      try JSONDecoder().decode(DeletedFeature.self, from: Data(json.utf8)).state
+    }
+    for (json, exists) in [(#"{"key":"ling-orm","id":"1"}"#, true), (#"{"key":"ling-orm","id":"2"}"#, false),
+                           (#"{"key":"ling-orm"}"#, false), (#"{"key":"ling-orm","id":null}"#, false)] {
+      let repo = Repository()
+      repo.updateFeatures([FeatureState(featureId: "1", key: "ling-orm", version: 7, type: .string, value: "old")])
+      repo.updateFeatures([FeatureState(featureId: "2", key: "ling-orm", version: 1, type: .string, value: "new")])
+      repo.deleteFeature(try deleted(json))
+      XCTAssertEqual(repo.feature("ling-orm").exists, exists, json)
+    }
+  }
+
   func testAFeatureMadeAgainReplacesTheOldOne() async {
     func made(_ id: String, _ version: Int64, _ value: AnyCodable) -> FeatureState {
       FeatureState(featureId: id, key: "ling-orm", version: version, type: .string, value: value)

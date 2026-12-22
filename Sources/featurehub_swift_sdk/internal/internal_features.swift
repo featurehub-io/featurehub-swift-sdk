@@ -177,7 +177,14 @@ internal class FeatureStateHolder: RepositoryFeatureState {
       return nil
     }
 
-    guard let state = existingState, state.type == type else {
+    guard let state = existingState else {
+      // the first request may have failed, and using a feature is all that makes a passive edge ask again
+      if repo.readiness == .notReady {
+        used(key, nil, nil, type!)
+      }
+      return nil
+    }
+    guard state.type == type else {
       return nil
     }
 
@@ -196,7 +203,7 @@ internal class FeatureStateHolder: RepositoryFeatureState {
   }
 
   private func used(_ key: String, _ id: UUID?, _ val: Any?, _ valueType: FeatureValueType) {
-    if clientContext != nil && id != nil {
+    if clientContext != nil {
       Task.detached(operation: { // background this update
         await self.clientContext?.used(key, id, val, valueType)
       })

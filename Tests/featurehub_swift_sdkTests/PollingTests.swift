@@ -54,6 +54,26 @@ final class PollingTests: XCTestCase {
     XCTAssertNil(server.requests.last?.headers["if-none-match"])
   }
 
+  func testReadingAFeatureAsksAgainAfterTheFirstRequestFailed() async throws {
+    let server = try TestServer { _, count, exchange in
+      exchange.respond(count == 0 ? 503 : 200, "[\(environment(feature("orm", "\"sirilak\"")))]")
+    }
+    let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling*orm"]).passivePolling(60)
+    let context = config.newContext()
+    _ = await config.waitForReadiness(timeoutInSeconds: 1)
+    await waitUntil { server.requests.count == 1 }
+    await pause(0.1)
+
+    XCTAssertNil(context.string("orm"))
+    await pause(0.1)
+    XCTAssertEqual(server.requests.count, 1) // no more often than the interval
+
+    try XCTUnwrap(config.getEdge() as? UseBasedEdge).ensureCacheExpired()
+    XCTAssertNil(context.string("orm"))
+    await waitUntil { context.string("orm") == "sirilak" }
+    XCTAssertEqual(server.requests.count, 2)
+  }
+
   func testAny4xxIsPermanentAnd5xxIsNot() async throws {
     for (status, requests, readiness) in [(400, 1, Readiness.failed), (401, 1, .failed), (404, 1, .failed), (429, 1, .failed),
                                           (500, 2, .notReady), (503, 2, .notReady)] {

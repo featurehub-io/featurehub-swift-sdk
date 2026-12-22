@@ -298,11 +298,24 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
   func receive(deleted feature: FeatureState, source: String) {
     lock.synchronized {
       rawListeners.send(.deleted(feature, source: source))
-      if let holder = ids[feature.id] ?? features[feature.key], holder.internalState != nil {
+      if let holder = holder(of: feature), holder.internalState != nil {
         holder.setFeatureState(nil)
         changeListeners.send([holder.key])
       }
     }
+  }
+
+  // callers must hold the lock. One with the same key but a different id is a feature made again since.
+  private func holder(of feature: FeatureState) -> FeatureStateHolder? {
+    if !feature.featureId.isEmpty {
+      if let holder = ids[feature.id] {
+        return holder
+      }
+      if let held = features[feature.key]?.internalState, !held.featureId.isEmpty {
+        return nil
+      }
+    }
+    return features[feature.key]
   }
 
   // several environments can each have a feature with the same key, and if we used them all each would

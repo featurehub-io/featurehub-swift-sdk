@@ -174,6 +174,22 @@ final class StrategyConformanceTests: XCTestCase {
   }
 
   /// FeatureHub may add one later, and the rest of the feature still has to work
+  // the specification's mixed_ip_vectors, which are for the values in either order
+  func testAnInvalidIpAddressAmongTheValues() throws {
+    for (conditional, values, supplied, result) in [
+      (RolloutStrategyAttributeConditional.equals, ["2001:db8::/32", "10.0.0.0/8"], "10.1.1.1", true),
+      (.includes, ["10.0.0.0/33", "10.0.0.0/8"], "10.1.1.1", true),
+      (.equals, ["2001:db8::/32", "10.0.0.0/8"], "8.8.8.8", false),
+      (.notEquals, ["2001:db8::/32", "10.0.0.0/8"], "8.8.8.8", false),
+      (.excludes, ["10.0.0.0/33", "10.0.0.0/8"], "8.8.8.8", false),
+    ] {
+      for values in [values, values.reversed()] {
+        let attribute = FeatureRolloutStrategyAttribute(conditional: conditional, fieldName: "ip", values: values.map { AnyCodable($0) }, type: .ipAddress)
+        XCTAssertEqual(StrategyMatcher.match(AttributeValue(any: supplied)!, attribute), result, "\(conditional) \(values) \(supplied)")
+      }
+    }
+  }
+
   func testAnUnknownAttributeTypeNeverMatches() throws {
     for attribute in [#"{"conditional":"NOT_EQUALS","fieldName":"userkey","type":"PASTRY","values":["x"]}"#,
                       #"{"conditional":"BAKED","fieldName":"userkey","type":"STRING","values":["x"]}"#,

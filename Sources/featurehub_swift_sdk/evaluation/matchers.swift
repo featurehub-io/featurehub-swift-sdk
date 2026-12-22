@@ -104,16 +104,14 @@ internal enum StrategyMatcher {
   }
 
   private static func ip(_ supplied: Netmask, _ conditional: RolloutStrategyAttributeConditional, _ values: [String]) -> Bool {
-    // a value that isn't a block means the strategy is wrong, so it never matches, unless an earlier
-    // one has already settled it
-    for value in values {
-      guard let block = Netmask(value) else {
-        return false
-      }
-      if block.contains(supplied) {
-        return conditional == .equals || conditional == .includes
-      }
+    let blocks = values.compactMap { Netmask($0) }
+    let inside = blocks.contains { $0.contains(supplied) }
+
+    switch conditional {
+    case .equals, .includes: return inside
+    // we can't say that it is outside a block we can't read
+    case .notEquals, .excludes: return !inside && blocks.count == values.count
+    default: return false
     }
-    return conditional == .notEquals || conditional == .excludes
   }
 }

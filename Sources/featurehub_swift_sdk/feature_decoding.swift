@@ -33,7 +33,7 @@ internal struct LenientFeatureState: Decodable {
   }
 }
 
-/// a feature that has been deleted, which doesn't need to have anything but its key
+/// a feature that has been deleted, which doesn't need to have anything but its key. Its id is empty if it has none.
 internal struct DeletedFeature: Decodable {
   let state: FeatureState
 
@@ -44,11 +44,7 @@ internal struct DeletedFeature: Decodable {
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     let key = try container.decode(String.self, forKey: .key)
-    if let id = try container.decodeIfPresent(String.self, forKey: .id) {
-      state = FeatureState(featureId: id, key: key)
-    } else {
-      state = FeatureState(id: UUID(), key: key)
-    }
+    state = FeatureState(featureId: try container.decodeIfPresent(String.self, forKey: .id) ?? "", key: key)
   }
 }
 

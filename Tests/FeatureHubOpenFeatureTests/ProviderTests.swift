@@ -193,12 +193,85 @@ final class ProviderTests: XCTestCase {
     XCTAssertEqual(provider.status, .stale)
   }
 
-  func testOnlyChangesOfVersionAreReported() async throws {
+  func testChangesAreReported() async throws {
     let (provider, _, source, events) = try setUp("omu/ling*orm")
     source.send(made("a", "1"), made("b", "1"), made("c", "1"))
     await provider.initialize(initialContext: nil).value
     source.send(made("a", "2", version: 2), made("b", "1"), made("d", "1"))
     await expect(events, ["ready", "changed [\"a\", \"c\", \"d\"]"])
+  }
+
+  func testChangesWithoutANewVersionAreReported() async throws {
+    let (provider, _, source, events) = try setUp("omu/ling", onContext: { source, _ in
+      source.send(made("pastry", "mango"), made("tofu", "x"), made("uni", "x"), made("chago", "x"))
+    })
+    await provider.initialize(initialContext: user("orm")).value
+
+    // a date strategy has started to match, say
+    var locked = made("tofu", "x", version: 2)
+    locked.l = true
+    var strategy = made("uni", "x")
+    strategy.v = "omu-co"
+    let now = [made("pastry", "durian"), locked, strategy, made("chago", "x")]
+    source.target.receiver.receive(features: now, source: FeatureSource.featureHub)
+    await expect(events, ["ready", "changed [\"pastry\", \"tofu\", \"uni\"]"])
+    source.target.receiver.receive(features: now, source: FeatureSource.featureHub)
+    source.send(made("pastry", "older", version: 0), locked, strategy, made("chago", "x"))
+    await expect(events, ["ready", "changed [\"pastry\", \"tofu\", \"uni\"]"])
+  }
+
+  func testAContextChangesValuesAreNotReportedAsChanges() async throws {
+    let (provider, _, _, events) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
+    await provider.initialize(initialContext: user("ling")).value
+    await provider.onContextSet(oldContext: nil, newContext: user("orm")).value
+    await expect(events, ["ready", "reconciling", "contextChanged"])
+  }
+
+  func testAPassiveProviderRecoversFromAnOutageAtTheStart() async throws {
+    let answers = FirstUnavailable.self
+    answers.reset()
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [answers]
+    let config = try EdgeFeatureHubConfig("http://omu.invalid", ["omu/ling*orm"]).sessionConfiguration(configuration).passivePolling(60)
+    let provider = FeatureHubProvider(config, waitForReady: 0.3)
+    await provider.initialize(initialContext: nil).value
+    XCTAssertEqual(provider.status, .error)
+
+    // no more often than the interval
+    for _ in 0..<5 {
+      assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "orm", defaultValue: "", context: nil) }
+      try await Task.sleep(nanoseconds: 20_000_000)
+    }
+    XCTAssertEqual(answers.requests, 1)
+
+    try XCTUnwrap(config.getEdge() as? UseBasedEdge).ensureCacheExpired()
+    assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "orm", defaultValue: "", context: nil) }
+    let end = Date() + 3
+    while provider.status != .ready && Date() < end { try await Task.sleep(nanoseconds: 5_000_000) }
+    XCTAssertEqual(provider.status, .ready)
+    XCTAssertEqual(answers.requests, 2)
+  }
+
+  /// a server that is unavailable for the first request
+  private final class FirstUnavailable: URLProtocol {
+    private static let lock = NSLock()
+    private static var count = 0
+    static var requests: Int { lock.synchronized { count } }
+    static func reset() { lock.synchronized { count = 0 } }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+      let first: Bool = FirstUnavailable.lock.synchronized {
+        FirstUnavailable.count += 1
+        return FirstUnavailable.count == 1
+      }
+      client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: first ? 503 : 200, httpVersion: nil, headerFields: nil)!,
+        cacheStoragePolicy: .notAllowed)
+      client?.urlProtocol(self, didLoad: Data("[]".utf8))
+      client?.urlProtocolDidFinishLoading(self)
+    }
   }
 
   // MARK: a server evaluated key
