@@ -25,9 +25,12 @@ final class RepositoryEventTests: XCTestCase {
     let listener = repo.feature("pastry").addListener { pastry.add($0.string) }
 
     repo.notify(status: .bye)
+    // listeners are told later, and read the value as it is then, so each has to have been before the next change
     repo.updateFeatures([state("pastry", "mango")])
+    await waitUntil { pastry.values.count == 1 }
     repo.updateFeatures([state("pastry", "mango")])
     repo.updateFeatures([state("pastry", "durian", version: 2)])
+    await waitUntil { pastry.values.count == 2 }
     repo.updateFeatures([state("pastry", "mango", version: 1)]) // older
     repo.notify(status: .bye)
     repo.contextChanging()
