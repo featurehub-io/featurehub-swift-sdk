@@ -9,11 +9,14 @@ internal class FeatureStateHolder: RepositoryFeatureState {
   let repo: InternalFeatureRepository
   let parentState: FeatureStateHolder?
   let clientContext: InternalContext?
+  private let listeners: Listeners<Void>
 
   public init(key: String, repo: InternalFeatureRepository,
               featureState: FeatureState? = nil,
               parentState: FeatureStateHolder? = nil,
-              clientContext: InternalContext? = nil) {
+              clientContext: InternalContext? = nil,
+              events: DispatchQueue = .global()) {
+    listeners = Listeners(events)
     _key = key
     self.repo = repo
     self.parentState = parentState
@@ -34,11 +37,6 @@ internal class FeatureStateHolder: RepositoryFeatureState {
     }
   }
 
-  func exists(_ requestedFeatureState: FeatureState?) -> Bool {
-    let fs = requestedFeatureState ?? internalState
-    return fs?.l != nil
-  }
-
   var key: String {
     get { // we always walk up the tree to get the key in case it changed
       if let ps = parentState { // don't hold our lock while we walk the tree
@@ -57,11 +55,7 @@ internal class FeatureStateHolder: RepositoryFeatureState {
   private var existingState: FeatureState? {
     get {
       // we don't check used() here even though it might be logical as it creates a stack overflow
-      if let fs = topFeatureState().internalState, fs.l != nil {
-        return fs
-      }
-
-      return nil
+      topFeatureState().internalState
     }
   }
 
@@ -107,19 +101,7 @@ internal class FeatureStateHolder: RepositoryFeatureState {
 
   var number: Double? {
     get {
-      if let num = getValue(FeatureValueType.number) {
-        if num is Int {
-          return Double(num as! Int)
-        }
-
-        if num is Float {
-          return Double(num as! Float)
-        }
-
-        return num as? Double
-      } else {
-        return nil
-      }
+      getValue(FeatureValueType.number).flatMap { InterceptorValue($0).cast(.number) as? Double }
     }
   }
 
@@ -165,10 +147,21 @@ internal class FeatureStateHolder: RepositoryFeatureState {
     stateLock.lock()
     defer { stateLock.unlock() }
 
+    let old = _internalState
     _internalState = state
     if let k = state?.key {
       _key = k
     }
+
+    if old?.value != state?.value || old?.l != state?.l || old?.type != state?.type || old?.strategies != state?.strategies
+        || (old == nil) != (state == nil) {
+      listeners.send(())
+    }
+  }
+
+  func addListener(_ listener: @escaping (RepositoryFeatureState) -> Void) -> FeatureHubListener {
+    // it is given this one, so its value is for the context it was asked for through
+    topFeatureState().listeners.add({ listener(self) })
   }
 
   private func topFeatureState() -> FeatureStateHolder {
@@ -184,27 +177,20 @@ internal class FeatureStateHolder: RepositoryFeatureState {
       return nil
     }
 
-    if !locked {
-      // do interceptors
-    }
-
-    let fs = topFeatureState()
-
-    guard let state = fs.existingState, state.type == type else {
+    guard let state = existingState, state.type == type else {
       return nil
     }
 
-    if clientContext != nil, let strategies = state.strategies {
-      let matched = repo.apply(strategies: strategies,
-        key: key, featureId: state.id, context: clientContext)
-      if matched.matched {
-        let val = InterceptorValue(matched.value).cast(type!)
-        used(state.key, state.id, val, type!)
-        return val
-      }
+    let val: Any?
+    if let intercepted = repo.findInterceptor(state.key, locked: state.l == true) {
+      val = intercepted.cast(type!)
+    } else if let context = clientContext, let strategies = state.strategies, !strategies.isEmpty,
+              let applied = RolloutStrategies.apply(strategies, featureId: state.featureId, context: context.evaluationAttributes) {
+      val = applied.value.flatMap { InterceptorValue($0).cast(type!) }
+    } else {
+      val = state.value?.unwrapped
     }
 
-    let val = state.value?.value
     used(state.key, state.id, val, type!)
     return val
   }

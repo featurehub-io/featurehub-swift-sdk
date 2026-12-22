@@ -1,9 +1,9 @@
 = featurehub-swift-sdk
 
-
-This is an App friendly FeatureHub SDK for Swift. It is designed
-to allow for the use of Server Evaluated Keys, and focuses on
-"use based evaluation" using the FeatureHub REST API. It is not intended for server side use.
+This is the FeatureHub SDK for Swift, designed for use in apps. It asks FeatureHub for features as they are used, polls
+for them, or has them streamed as they change. It evaluates rollout strategies itself with a client evaluated API key,
+or has FeatureHub do that with a server evaluated one. It can be used directly, or as the provider for
+https://openfeature.dev[OpenFeature].
 
 == Quick Start
 
@@ -11,8 +11,8 @@ The basic use of the SDK is simple:
 
 [source,swift]
 ----
-let context = 
-        EdgeFeatureHubConfig("https://featurehub-url", ["api-key"]).start()
+let context =
+        try EdgeFeatureHubConfig("https://featurehub-url", ["api-key"]).start()
 
 ----
 
@@ -26,8 +26,19 @@ if context.feature("UPPERCASE_TEXT").enabled {
 }
 ----
 
-This context will live for five minutes (300 seconds, by default) before it attempts to reconnect to the FeatureHub
-server to determine if there are new features.
+By default the features are used for six minutes (360 seconds). The next time one is used after that, the SDK asks the
+FeatureHub server if there are new ones.
+
+=== Client or server evaluated keys
+
+* With a *server evaluated* key the context is sent to FeatureHub, which decides the value of each feature for it. Every
+call to `newContext()` gives you the same context, as only one can have its features at a time. It suits an app with one
+user.
+* With a *client evaluated* key (it has a `*` in it) FeatureHub sends the rollout strategies, and the SDK works out the
+value of each feature. The context never leaves the app, changing it needs no request, and you can have as many as you
+like. The strategies, and whatever is in them, can be seen by anybody with the app.
+
+A config can be given several API keys, but they all have to be of the same kind.
 
 === Customising the Context
 
@@ -38,7 +49,7 @@ values given that set of attributes.
 
 [source,swift]
 ----
-await context.userKey("user@email.com").attribute("warehouseId", warehouseId).build()
+await context.user("user@email.com").attribute("warehouseId", warehouseId).build()
 ----
 
 There are several well known ids, such as userKey, session, country, platform, device and
@@ -57,33 +68,149 @@ all your delivery platforms, web, mobile, etc.
 The userKey is combined with several other
 things so being in the 20% for one feature may not mean 20% threshold on another feature.
 
-=== Caching
+=== How features are updated
 
-The Swift SDK works by implicit caching. What this means if that you set a timeout for the cache (i.e. not 0), and
-if you evaluate a feature past that timeout, the SDK will go and get an update to the cached set of features
-in the background. Your code does not need to do anything other than set your desired timeout (or
-go with the default 300 seconds), and keep evaluating features.
+Choose this before asking for a context.
 
-The SDK does not have a background automatic polling system as that is usually undesirable on Mobile.
+[source,swift]
+----
+let config = try EdgeFeatureHubConfig("https://featurehub-url", ["api-key"])
 
-The cache has a status - you can ask for it to determine if the cache is ready to be evaluated,
-but you can always evaluate a feature, it will just return a "holder" and empty or false values.
+try config.passivePolling(60)   // when a feature is used, and it is this many seconds since it last asked
+try config.activePolling(60)    // every 60 seconds, whether or not they are used
+try config.streaming()          // as soon as they change
+----
+
+Passive polling is the default, every 360 seconds, as it is usually the best choice for a mobile app: it does nothing in
+the background, and the feature you are evaluating is never held up, as the update happens behind it. An interval is
+either 0, which is to only ask once, or at least 5 seconds. FeatureHub can ask for a different interval.
+
+Streaming keeps a connection open to FeatureHub, and reconnects when it is lost. It can only be for one API key. How long
+it waits before reconnecting, and how many times it tries, can be changed with a `ReconnectPolicy`.
+
+`cacheTimeout(seconds)` is an older name for passive polling. It doesn't throw: if the interval isn't allowed that is
+logged, and 5 seconds is used.
+
+Call `config.close()` when you have finished with it.
+
+=== Are the features ready?
+
+You can always evaluate a feature. If it hasn't arrived it will just be a "holder", with empty or false values.
 
 [source,swift]
 ----
 context.readiness == Readiness.ready
+
+await config.waitForReadiness(timeoutInSeconds: 5)
 ----
 
-If you wish to set the timeout on the repository, you need to do it up front, with
+[cols="1,4"]
+|===
+| `notReady` | there are no features yet
+| `ready` | there are, and they are being kept up to date
+| `stalled` | there are, but they are for the previous context, or won't be updated any more
+| `failed` | FeatureHub rejected the request before there were any, because the API key is wrong for example
+|===
+
+=== Being told of changes
 
 [source,swift]
 ----
-let context =
-        EdgeFeatureHubConfig("https://featurehub-url", ["api-key"]).cacheTimeout(30).start()
+let listener = context.feature("UPPERCASE_TEXT").addListener { feature in
+    print("it is now \(feature.enabled)")
+}
+listener.cancel()
+
+config.repository.addReadinessListener { readiness in }
+config.repository.addFeaturesChangedListener { keys in }
+config.addConnectionEventListener { event in } // there will be no more updates, and why
 ----
 
-for example - this would set it to 30 seconds. The FeatureHub server is able to override the cache
-timeout at any time.
+They are called from a queue of the SDK's, not from the main one.
+
+=== Overriding features
+
+While you are developing, a `FeatureValueInterceptor` can decide the values of features. It is only asked about features
+that exist.
+
+[source,swift]
+----
+struct Overrides: FeatureValueInterceptor {
+    func match(_ key: String) -> InterceptorValue? {
+        key == "UPPERCASE_TEXT" ? InterceptorValue(true) : nil
+    }
+}
+
+config.repository.registerFeatureValueInterceptor(allowOverrideLock: false, interceptor: Overrides())
+----
+
+=== Changing features
+
+A `FeatureUpdater` changes a feature's value in FeatureHub, for tests for example. The service account the API key belongs
+to needs permission to.
+
+[source,swift]
+----
+let updater = FeatureUpdater("https://featurehub-url", "api-key")
+let result = await updater.setValue("UPPERCASE_TEXT", true, lock: false)
+if !result.success {
+    print("not changed: \(result.outcome)")
+}
+----
+
+=== Other things you can do
+
+* `headers(_:)` sends extra headers with each request, and `sessionConfiguration(_:)` changes how requests are made, to use
+a proxy for example.
+* `EdgeFeatureHubConfig(featuresUrl:sendContext:)` polls your own server for features rather than FeatureHub.
+* `featureSource(_:)` gets them from anything else.
+* `featureStore(_:)` attaches a `FeatureStore`, which can keep the features and supply them until FeatureHub does. If
+`FeatureStoreTarget.sendsContext` is true the features are for one context, so keep each context's apart.
+* `usagePlugin(_:)` is given what you pass to `recordUsage(_:context:params:)`, to send on to an analytics tool.
+
+== OpenFeature
+
+The `FeatureHubOpenFeature` product is a provider for the
+https://github.com/open-feature/swift-sdk[OpenFeature Swift SDK]. It needs Swift 6.4 (Xcode 27) or later; the rest of the
+SDK doesn't.
+
+[source,swift]
+----
+import FeatureHubOpenFeature
+import OpenFeature
+import featurehub_swift_sdk
+
+let config = try EdgeFeatureHubConfig("https://featurehub-url", ["api-key"]).streaming()
+
+await OpenFeatureAPI.shared.setProviderAndWait(
+    provider: FeatureHubProvider(config),
+    initialContext: ImmutableContext(targetingKey: "user@email.com"))
+
+let client = OpenFeatureAPI.shared.getClient()
+if client.getBooleanValue(key: "UPPERCASE_TEXT", defaultValue: false) {
+    // do something
+}
+----
+
+* The targeting key is FeatureHub's user key. `session`, `country`, `device`, `platform` and `version` are the ones it
+knows, and anything else is a custom attribute. An attribute can't be an object.
+* Integers and doubles are both number features, and objects are JSON ones.
+* The variant is the id of the rollout strategy that decided the value, and the flag metadata has the feature's version,
+type and properties.
+* A feature with no value gives you your default, with the reason `DISABLED`.
+* With a server evaluated key, changing the context has to fetch its features. Wait for that with
+`setEvaluationContextAndWait`. Until they arrive you get the previous context's values with the reason `STALE`, and after
+10 seconds (`waitForReady`) your defaults.
+* `client.track` gives the event to the config's usage plugins.
+* The provider closes the config when it is shut down, so make a new one if you need to start again.
+
+== Linux
+
+The SDK builds on Linux too, though not the OpenFeature provider. `examples/TodoServer` is a server that uses it there. For
+a server with many users use a client evaluated key, and give each request a context of its own.
+
+`examples/TodoServerTests` are end-to-end tests of that server and of this SDK. `.github/workflows/e2e-tests.yaml` runs
+them, along with the JavaScript SDK's.
 
 == Using the Example
 
@@ -146,8 +273,4 @@ same scenario if you change your factoryId in your code to something other than 
 == Future enhancements
 
 - Ability to extract feature state and reload it so it can be cached ready for reload
-- Modification of API to allow it to compile on Linux
-- Addition of Streaming API for server support.
-- Addition of support for client side keys
-- Add support for interceptors
 

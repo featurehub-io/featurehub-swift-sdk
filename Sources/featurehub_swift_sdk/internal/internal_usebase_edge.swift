@@ -6,97 +6,56 @@
 /// This concept is based on the same one from the Dart API and is intended for Mobile usage.
 ///
 
+import AnyCodable
 import Foundation
-import CryptoKit
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 internal protocol FeatureRequestor {
   func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>?
 }
 
-// Swift's substring handling is an absolute travesty, this from Stack Overflow makes it palatable
-extension String {
-  func index(from: Int) -> Index {
-    self.index(startIndex, offsetBy: from)
-  }
-
-  func substring(from: Int) -> String {
-    let fromIndex = index(from: from)
-    return String(self[fromIndex...])
-  }
+// a requestor which sends the context's attributes themselves
+internal protocol ContextFeatureRequestor: FeatureRequestor {
+  func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?,
+                        attributes: [String: [String]]) async -> Response<[FeatureEnvironmentCollection]>?
 }
 
-// the generated client builds the request against the global OpenAPIClientAPI.basePath and merges
-// the global OpenAPIClientAPI.customHeaders over the request's own headers. Both are shared by every
-// config in the app, so we send the generated request to our own server and let our headers win.
-internal final class FeatureHubRequestBuilder<T: Decodable>: URLSessionDecodableRequestBuilder<T> {
-  override func buildHeaders() -> [String: String] {
-    var httpHeaders = super.buildHeaders()
-    for (key, value) in headers {
-      httpHeaders[key] = value
-    }
-    return httpHeaders
-  }
-}
+internal final class DefaultFeatureRequestor: FeatureRequestor {
+  private let requests: EdgeRequests
+  private let options: HTTPOptions
+  private let client: HTTPClient
 
-internal struct DefaultFeatureRequestor: FeatureRequestor {
-  // the server root, without any trailing slash
-  let _baseUrl: String
-
-  public init(_ baseUrl: String) {
-    var url = baseUrl
-    while url.hasSuffix("/") {
-      url.removeLast()
-    }
-    _baseUrl = url
+  public init(_ baseUrl: String, options: HTTPOptions = HTTPOptions()) {
+    requests = EdgeRequests(baseUrl)
+    self.options = options
+    client = HTTPClient(options)
   }
 
-  internal func requestBuilder(apiKeys: [String], contextSha: String?, etag: String?, header: String?) -> RequestBuilder<[FeatureEnvironmentCollection]> {
-    // let the generated client work out the path and query, so we follow it when it is regenerated
-    let generated = FeatureServiceAPI.getFeatureStatesWithRequestBuilder(apiKey: apiKeys, contextSha: contextSha)
-
-    var urlString = generated.URLString
-    if urlString.hasPrefix(OpenAPIClientAPI.basePath) {
-      urlString = _baseUrl + urlString.dropFirst(OpenAPIClientAPI.basePath.count)
+  internal func request(apiKeys: [String], contextSha: String?, etag: String?, header: String?) -> URLRequest? {
+    requests.poll(apiKeys: apiKeys, contextSha: contextSha ?? "0").map {
+      options.request($0, ["Accept": "application/json", "If-None-Match": etag, "x-featurehub": header])
     }
-
-    let reqBuilder = FeatureHubRequestBuilder<[FeatureEnvironmentCollection]>(method: generated.method, URLString: urlString,
-      parameters: generated.parameters, headers: generated.headers, requiresAuthentication: generated.requiresAuthentication)
-
-    // these belong to this request (and this edge) only
-    if let etag = etag {
-      reqBuilder.addHeaders(["if-none-match": etag])
-    }
-
-    if let header = header {
-      reqBuilder.addHeaders(["x-featurehub": header])
-    }
-
-    return reqBuilder
   }
 
+  // nil if there was no response, or none we can use, in which case it is worth asking again later
   func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>? {
-    let reqBuilder = requestBuilder(apiKeys: apiKeys, contextSha: contextSha, etag: etag, header: header)
-
-    do {
-      return try await reqBuilder.execute()
-    } catch {
-      return DefaultFeatureRequestor.response(from: error)
-    }
-  }
-
-  // the generated client throws for anything other than a 2xx, but the edge needs to see a 304 (not
-  // modified) or a 400/404 (bad api keys) so it can act on them. Anything without a status, such as
-  // the network being unavailable, has no response.
-  internal static func response(from error: Error) -> Response<[FeatureEnvironmentCollection]>? {
-    guard case ErrorResponse.error(let statusCode, let data, let response, _) = error, statusCode > 0 else {
+    guard let request = request(apiKeys: apiKeys, contextSha: contextSha, etag: etag, header: header) else {
+      logger.error("the FeatureHub url isn't a valid URL")
       return nil
     }
 
-    if let httpResponse = response as? HTTPURLResponse {
-      return Response(response: httpResponse, body: [], bodyData: data)
+    do {
+      let reply = try await client.send(request)
+      let status = reply.response.statusCode
+      // only these have features. Anything else in one of them isn't from FeatureHub, so throws
+      let environments = status == 200 || status == 236 ? try decodeEnvironments(reply.body) : []
+      return Response(response: reply.response, body: environments, bodyData: reply.body)
+    } catch {
+      logger.warning("couldn't get features from FeatureHub, it will be asked again later: \(withoutKeys(error.localizedDescription, apiKeys))")
+      return nil
     }
-
-    return Response(statusCode: statusCode, header: [:], body: [], bodyData: data)
   }
 }
 
@@ -105,7 +64,12 @@ internal protocol ContextChangeAware {
   func contextChangeQueued()
 }
 
-internal class UseBasedEdge: EdgeService, ContextChangeAware {
+/// Polls for features. Passively, it asks when a feature is used and it hasn't asked for a while. Actively,
+/// it asks again each time that long has passed.
+internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesAware {
+  /// the server may ask for a different interval, but not for less than this
+  static let minimumInterval = 5
+
   // poll() can be called from several tasks at once (the config, each context's used() and
   // context_change), so every access to the state below is serialised. The lock is never held
   // across an await.
@@ -113,10 +77,18 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
   let _repo: InternalFeatureRepository
   let _config: FeatureHubConfig
   let _requestor: FeatureRequestor
+  private let _active: Bool
+  // what we were configured with, and what the server has asked for instead
+  private let _configuredTimeout: Double
   var _timeoutInSeconds: Double
   var _initialized: Bool = false
+  // there is nothing more to come from the server
   var _stopped: Bool = false
+  // the application has finished with us
+  private var _closed: Bool = false
+  private var _nextPoll: Task<Void, Never>?
   var _header: String?
+  private var _attributes: [String: [String]] = [:]
   var _cacheTimeout: Date
   var _contextSha: String = "0"
   var _callActive: Bool = false
@@ -130,12 +102,18 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
   private var _activeRequest: Int?
 
   public init(_ repo: InternalFeatureRepository, _ config: FeatureHubConfig, _ timeoutInSeconds: Int?,
-              requestor: FeatureRequestor? = nil) {
+              requestor: FeatureRequestor? = nil, active: Bool = false) {
     _repo = repo
     _config = config
-    _timeoutInSeconds = Double(timeoutInSeconds ?? 300)
+    _active = active
+    _configuredTimeout = Double(timeoutInSeconds ?? 300)
+    _timeoutInSeconds = _configuredTimeout
     _cacheTimeout = Date() - _timeoutInSeconds - 1  // ensure the cache is already timed out
     _requestor = requestor ?? DefaultFeatureRequestor(config.baseUrl)
+  }
+
+  deinit {
+    _nextPoll?.cancel()
   }
 
   var canStart: Bool {
@@ -180,6 +158,7 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
     let contextSha: String
     let etag: String?
     let header: String?
+    let attributes: [String: [String]]
   }
 
   // callers must hold the lock
@@ -189,7 +168,7 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
     _requestCount += 1
     _activeRequest = _requestCount
 
-    return PollRequest(id: _requestCount, generation: _contextGeneration, contextSha: _contextSha, etag: _etag, header: _header)
+    return PollRequest(id: _requestCount, generation: _contextGeneration, contextSha: _contextSha, etag: _etag, header: _header, attributes: _attributes)
   }
 
   // decides whether we should make a request and if so claims it
@@ -200,13 +179,18 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
         return nil
       }
 
+      // once started, active polling looks after itself
+      if _active && _initialized {
+        return nil
+      }
+
       // the context is about to change, so its request is the one worth making
       if _pendingContextChanges > 0 {
         return nil
       }
 
       // if the cache timeout < current date, then it will be order ascending and we should poll
-      if _stopped || _callActive || (_initialized && (_cacheTimeout.compare(Date()) != ComparisonResult.orderedAscending)) {
+      if _stopped || _closed || _callActive || (_initialized && (_cacheTimeout.compare(Date()) != ComparisonResult.orderedAscending)) {
         return nil
       }
 
@@ -223,8 +207,14 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
   private func perform(_ request: PollRequest) async {
     logger.trace("Starting REST request for \(_config.baseUrl) - contextSha is \(request.contextSha), etag \(String(describing: request.etag))")
 
-    let response = await _requestor.getFeatureStates(apiKeys: _config.apiKeys, contextSha: request.contextSha,
-      etag: request.etag, header: request.header)
+    let response: Response<[FeatureEnvironmentCollection]>?
+    if let requestor = _requestor as? ContextFeatureRequestor {
+      response = await requestor.getFeatureStates(apiKeys: _config.apiKeys, contextSha: request.contextSha,
+        etag: request.etag, header: request.header, attributes: request.attributes)
+    } else {
+      response = await _requestor.getFeatureStates(apiKeys: _config.apiKeys, contextSha: request.contextSha,
+        etag: request.etag, header: request.header)
+    }
 
     lock.synchronized {
       defer {
@@ -235,6 +225,7 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
 
           if !_stopped {
             calculateNextTimerPeriod()
+            scheduleNextPoll()
           }
         }
       }
@@ -247,7 +238,7 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
       }
 
       if let response = response {
-        apply(process(response))
+        process(response)
       }
     }
   }
@@ -260,43 +251,37 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
     }
   }
 
-  // what the repository needs to be told about the result of a request
-  private enum ProcessedResult {
-    case nothing
-    case failure
-    case features([FeatureState])
-    case empty
-  }
+  // callers must hold the lock. The repository has its own lock and never calls back into the
+  // edge, so telling it under ours keeps it in order with context changes
+  private func process(_ response: Response<[FeatureEnvironmentCollection]>) {
+    logger.trace("REST status is \(response.statusCode)")
 
-  // callers must hold the lock
-  private func process(_ val: Response<[FeatureEnvironmentCollection]>) -> ProcessedResult {
-    logger.trace("REST status is \(val.statusCode)")
+    switch response.statusCode {
+    case 200, 236:
+      _etag = header("etag", in: response)
+      determineInterval(response.body)
 
-    if (val.statusCode == 200) || (val.statusCode == 236) || (val.statusCode == 304) {
-      if let etagHeader = header("etag", in: val) {
-        _etag = etagHeader
+      // all of the environments are one set of features, as any that aren't in a set are removed
+      let features = response.body.flatMap { $0.features ?? [] }
+      if features.isEmpty {
+        _repo.empty()
+      } else {
+        _repo.updateFeatures(features)
       }
 
-      if let cacheControl = header("cache-control", in: val) {
-        determineAlternativeTimeoutInterval(cacheControl)
-      }
-
-      // not modified, so the features we have are still right
-      if (val.statusCode == 304) {
-        return .nothing
-      }
-
-      if (val.statusCode == 236) {
+      if response.statusCode == 236 {
         _stopped = true
+        _repo.markEnvironmentStale()
       }
-
-      return processResult(val.body)
-    } else if (val.statusCode == 400 || val.statusCode == 404) {
+    case 304:
+      break // not modified, so the features and the etag we have are still right
+    case 400..<500:
+      logger.error("the request for features was rejected with \(response.statusCode), and won't be made again")
       _stopped = true
-      return .failure
+      _repo.notify(status: SSEResultState.failure)
+    default:
+      logger.warning("the request for features failed with \(response.statusCode), it will be made again later")
     }
-
-    return .nothing
   }
 
   // header names are case insensitive, and HTTPURLResponse hands them back as e.g. "Etag"
@@ -304,45 +289,12 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
     response.header.first(where: { $0.key.caseInsensitiveCompare(name) == .orderedSame })?.value
   }
 
-  // callers must hold the lock. The repository has its own lock and never calls back into the
-  // edge, so applying the result under ours keeps it in order with context changes
-  private func apply(_ result: ProcessedResult) {
-    switch result {
-    case .nothing:
-      break
-    case .failure:
-      _repo.notify(status: SSEResultState.failure)
-    case .features(let features):
-      _repo.updateFeatures(features)
-    case .empty:
-      _repo.empty()
-    }
-  }
-
-  // proper regex doesn't  turn up until Ventura, which is just insane
-  private func matches(for regex: String, in text: String) -> [String] {
-
-    do {
-      let regex = try NSRegularExpression(pattern: regex)
-      let results = regex.matches(in: text,
-        range: NSRange(text.startIndex..., in: text))
-      return results.map {
-        String(text[Range($0.range, in: text)!])
-      }
-    } catch {
-      return []
-    }
-  }
-
-  private func determineAlternativeTimeoutInterval(_ cacheHeader: String) {
-    let search = matches(for: "max-age=(\\d+)", in: cacheHeader)
-    if !search.isEmpty {
-      let cacheAge = search[0].substring(from: 8)
-      let age = Double(cacheAge) ?? _timeoutInSeconds
-
-      if age > 0 {
-        _timeoutInSeconds = age
-      }
+  // each environment can ask to be polled at its own interval, and gets it for as long as it asks. Zero is
+  // to only poll once, whatever the server would like.
+  private func determineInterval(_ environments: [FeatureEnvironmentCollection]) {
+    if _configuredTimeout != 0 {
+      let asked = environments.compactMap { $0.pollInterval }.filter { $0 >= UseBasedEdge.minimumInterval }.min()
+      _timeoutInSeconds = asked.map { Double($0) } ?? _configuredTimeout
     }
   }
 
@@ -350,21 +302,38 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
     _cacheTimeout = Date() + _timeoutInSeconds
   }
 
-  private func processResult(_ environments: [FeatureEnvironmentCollection]?) -> ProcessedResult {
-    if environments != nil {
-      let allFeatures: [FeatureState] = environments!.map({ $0.features }).compactMap({ $0 }).flatMap({ $0 })
-
-      if allFeatures.count > 0 {
-        return .features(allFeatures)
-      } else {
-        return .empty
-      }
+  // callers must hold the lock. This is from the end of a request, so a slow server isn't asked any more
+  // often than the interval
+  private func scheduleNextPoll() {
+    if !_active || _closed || _timeoutInSeconds <= 0 {
+      return
     }
 
-    return .nothing
+    _nextPoll?.cancel()
+    let wait = UInt64(_timeoutInSeconds * 1_000_000_000)
+    _nextPoll = Task { [weak self] in
+      try? await Task.sleep(nanoseconds: wait)
+      if !Task.isCancelled {
+        await self?.pollAgain()
+      }
+    }
+  }
+
+  private func pollAgain() async {
+    let request: PollRequest? = lock.synchronized {
+      // whatever is already on its way will schedule the next one
+      _stopped || _closed || _callActive || _pendingContextChanges > 0 ? nil : claimRequest()
+    }
+    if let request = request {
+      await perform(request)
+    }
   }
 
   func context_change(_ newHeader: String) async {
+    await context_change(newHeader, attributes: [:])
+  }
+
+  func context_change(_ newHeader: String, attributes: [String: [String]]) async {
     let request: PollRequest? = lock.synchronized {
       if _pendingContextChanges > 0 {
         _pendingContextChanges -= 1
@@ -377,13 +346,9 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
       }
 
       // the header is sent with each request
-      if !newHeader.isEmpty {
-        _header = newHeader
-        _contextSha = SHA256.hash(data: Data(newHeader.utf8)).compactMap { String(format: "%02x", $0) }.joined()
-      } else {
-        _header = nil
-        _contextSha = "0"
-      }
+      _header = newHeader.isEmpty ? nil : newHeader
+      _contextSha = EvaluationAttributes.contextSha(_header)
+      _attributes = attributes
 
       // the etag was for the old context's features
       _etag = nil
@@ -411,7 +376,8 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware {
 
   func close() {
     lock.synchronized {
-      _stopped = true
+      _closed = true
+      _nextPoll?.cancel()
     }
   }
 }

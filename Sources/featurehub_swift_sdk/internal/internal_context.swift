@@ -6,6 +6,13 @@ internal enum ContextKeys: String {
 
 internal protocol InternalContext: ClientContext {
   func used(_ key: String, _ id: UUID?, _ val: Any?, _ valueType: FeatureValueType) async
+  // what to evaluate features for
+  var evaluationAttributes: EvaluationAttributes { get }
+}
+
+// an edge which sends the attributes themselves rather than the header made from them
+internal protocol ContextAttributesAware {
+  func context_change(_ newHeader: String, attributes: [String: [String]]) async
 }
 
 internal class ClientEvalFeatureContext: BaseClientContext, InternalContext {
@@ -23,6 +30,11 @@ internal class ClientEvalFeatureContext: BaseClientContext, InternalContext {
     self
   }
 
+  // each use of a feature is a chance for the edge to see if the features need refreshing
+  override func used(_ key: String, _ id: UUID?, _ val: Any?, _ valueType: FeatureValueType) async {
+    await edge.poll()
+  }
+
   override func feature(_ key: String) -> RepositoryFeatureState {
     internalRepo.feat(key).withContext(ctx: self)
   }
@@ -36,6 +48,11 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
   // context changes are sent to the edge one at a time and in the order they were made, so the
   // edge always ends up with the most recent context
   private var lastContextChange: Task<Void, Never>?
+  // how many of those changes have been made, and how many have finished
+  private var changesQueued = 0
+  private var changesFinished = 0
+  // the context the features were for when it last changed
+  private var heldHeader: String?
   let edge: EdgeService
   let internalRepo: InternalFeatureRepository
 
@@ -43,6 +60,15 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
     self.edge = edge
     internalRepo = repo
     super.init(repo)
+  }
+
+  private var featuresAreCurrent: Bool {
+    (internalRepo as? Repository)?.featuresAreForContext ?? false
+  }
+
+  // the header of the context that the features we have are for, nil if there aren't any
+  internal var featuresHeader: String? {
+    buildLock.synchronized { featuresAreCurrent ? oldHeader ?? "" : heldHeader }
   }
 
   @discardableResult
@@ -57,54 +83,47 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
 
   // works out the header for the attributes as they are now and, if it has changed, queues it to
   // be sent to the edge after any earlier change. Returns the change to wait for.
-  private func queueContextChange() -> Task<Void, Never>? {
+  internal func queueContextChange() -> Task<Void, Never>? {
     buildLock.lock()
     defer { buildLock.unlock() }
 
     let attrs = attributes
-    let newHeader = attrs.keys
-            .sorted()
-            .map {
-              encodePair($0, attrs[$0])
-            }
-            .compactMap({ $0 })
-            .joined(separator: ",")
+    let newHeader = EvaluationAttributes.header(attrs) ?? ""
 
     if (newHeader == oldHeader) && (oldHeader != nil) {
-      // unchanged, but it may not have reached the edge yet
-      return lastContextChange
+      // unchanged, but it may not have its features yet, and until it does we still have the old ones
+      if changesFinished < changesQueued || internalRepo.readiness == .ready {
+        return lastContextChange
+      }
+      // its request failed, and we have been asked again
     }
 
     logger.trace("server eval context, header changed to \(newHeader)")
+    let hadFeatures = featuresAreCurrent
+    let previousHeader = oldHeader
     oldHeader = newHeader
     // tell the edge first, so a response for the old context can't make the repository ready again
     (edge as? ContextChangeAware)?.contextChangeQueued()
-    internalRepo.notReady()
+    internalRepo.contextChanging()
+    if hadFeatures {
+      heldHeader = previousHeader ?? (featuresAreCurrent ? newHeader : "")
+    }
 
+    changesQueued += 1
     let previous = lastContextChange
     let edge = self.edge
     let change = Task {
       await previous?.value
-      await edge.context_change(newHeader)
+      if let edge = edge as? ContextAttributesAware {
+        await edge.context_change(newHeader, attributes: attrs)
+      } else {
+        await edge.context_change(newHeader)
+      }
+      self.buildLock.synchronized { self.changesFinished += 1 }
     }
 
     lastContextChange = change
     return change
-  }
-
-  private func encodePair(_ key: String, _ value: [String]?) -> String? {
-    if value == nil {
-      return nil
-    }
-
-    let k = encodeVal(key)
-    let v = value?.compactMap({ $0 }).map({ encodeVal($0) }).compactMap({ $0 }).joined(separator: "%2C") ?? ""
-
-    return "\(k)=\(v)"
-  }
-
-  private func encodeVal(_ val: String) -> String {
-    val.replacingOccurrences(of: ",", with: "%2C" ).replacingOccurrences(of: "=", with: "%3D")
   }
 
   override func used(_ key: String, _ id: UUID?, _ val: Any?, _ valueType: FeatureValueType) async {

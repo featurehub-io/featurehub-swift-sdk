@@ -42,6 +42,17 @@ public protocol RepositoryFeatureState {
   var flag: Bool? { get }
   var enabled: Bool { get }
   var hasValue: Bool { get }
+
+  /// be told when the feature's value or lock changes, or it is added or removed. The listener is given this
+  /// feature, so one asked for through a context has its value for that context.
+  @discardableResult
+  func addListener(_ listener: @escaping (RepositoryFeatureState) -> Void) -> FeatureHubListener
 }
 
-
+// so that a RepositoryFeatureState written before this existed still is one
+public extension RepositoryFeatureState {
+  @discardableResult
+  func addListener(_ listener: @escaping (RepositoryFeatureState) -> Void) -> FeatureHubListener {
+    FeatureHubListener()
+  }
+}

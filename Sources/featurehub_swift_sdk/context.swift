@@ -57,6 +57,14 @@ public class BaseClientContext : ClientContext {
     }
   }
 
+  internal func replaceAttributes(_ attributes: [String: [String]]) {
+    attributesLock.synchronized { _attributes = attributes }
+  }
+
+  internal var evaluationAttributes: EvaluationAttributes {
+    EvaluationAttributes(attributes)
+  }
+
   private func setAttribute(_ key: String, _ value: [String]) -> ClientContext {
     attributesLock.lock()
     defer { attributesLock.unlock() }
@@ -116,17 +124,6 @@ public class BaseClientContext : ClientContext {
 
   public func attr(_ key: String) -> [String]? {
     attributes[key]
-  }
-
-  func defaultPercentageKey() -> String? {
-    let attrs = attributes
-    let value = attrs["session"] ?? attrs["userkey"]
-
-    if value == nil || value!.isEmpty {
-      return nil
-    }
-
-    return value![0]
   }
 
   public func feature(_ key: String) -> RepositoryFeatureState {

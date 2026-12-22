@@ -11,3 +11,39 @@ extension NSLocking {
     return try block()
   }
 }
+
+/// Something to wait for that happens once, or not at all
+@_spi(FeatureHub) public final class OneShot: @unchecked Sendable {
+  private let lock = NSLock()
+  private var fired = false
+  private var waiting: CheckedContinuation<Void, Never>?
+
+  public init() {
+  }
+
+  public func fire() {
+    let waiter: CheckedContinuation<Void, Never>? = lock.synchronized {
+      fired = true
+      defer { waiting = nil }
+      return waiting
+    }
+    waiter?.resume()
+  }
+
+  /// only one task can wait
+  public func wait(_ timeout: TimeInterval) async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      let alreadyFired: Bool = lock.synchronized {
+        if !fired {
+          waiting = continuation
+        }
+        return fired
+      }
+      if alreadyFired {
+        continuation.resume()
+      } else {
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { self.fire() }
+      }
+    }
+  }
+}

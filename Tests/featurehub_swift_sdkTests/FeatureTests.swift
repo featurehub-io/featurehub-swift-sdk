@@ -28,7 +28,7 @@ final class FeatureTests: QuickSpec {
         describe("features should function") {
             it("with context") {
                 let f1 = FeatureState(id: UUID(), key: "swift", l: false, version: 1, type: .boolean, value: true)
-                let repo = MockInternalFeatureRepository()
+                let repo = Repository()
                 let parent = FeatureStateHolder(key: f1.key, repo: repo)
                 parent.setFeatureState(f1)
                 let ctx = MockInternalContext()

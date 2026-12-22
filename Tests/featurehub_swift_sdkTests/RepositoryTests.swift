@@ -65,9 +65,11 @@ final class RepositoryTests: QuickSpec {
         expect(repo.readiness).to(equal(.ready))
       }
 
-      it("should fail if we get a failure result") {
+      it("should stall if we get a failure result, as the features it has can still be used") {
         repo.notify(status: .failure)
-        expect(repo.readiness).to(equal(.failed))
+        expect(repo.readiness).to(equal(.stalled))
+        expect(repo.connectionFailed) == true
+        expect(repo.feature("bool").enabled) == true
       }
     }
 
@@ -81,9 +83,9 @@ final class RepositoryTests: QuickSpec {
         expect(repo.readiness).to(equal(.failed))
       }
 
-      it("should fail if we get a failure result") {
+      it("should ignore an error, which is not a failure of the connection") {
         repo.notify(status: .error)
-        expect(repo.readiness).to(equal(.failed))
+        expect(repo.readiness).to(equal(.notReady))
       }
     }
 

@@ -1,6 +1,5 @@
 //
-// The request the default requestor sends, and how it hands back responses the generated client
-// treats as errors.
+// The request the default requestor sends, and what the edge does with what comes back.
 //
 
 import Foundation
@@ -15,70 +14,45 @@ final class RequestorTests: QuickSpec {
         OpenAPIClientAPI.customHeaders.removeAll()
       }
 
-      it("is sent to the config's server, whether or not its url ends in a slash") {
-        for url in ["http://edge.example.com", "http://edge.example.com/"] {
-          let builder = DefaultFeatureRequestor(url).requestBuilder(apiKeys: ["k1"], contextSha: "abc", etag: nil, header: nil)
+      func request(_ host: String, etag: String? = nil, header: String? = nil, headers: [String: String] = [:]) -> URLRequest {
+        DefaultFeatureRequestor(host, options: HTTPOptions(headers: headers))
+          .request(apiKeys: ["orm/k1*tofu", "k2"], contextSha: "abc", etag: etag, header: header)!
+      }
 
-          expect(builder.URLString).to(beginWith("http://edge.example.com/features/?"))
-          expect(builder.URLString).to(contain("apiKey=k1"))
-          expect(builder.URLString).to(contain("contextSha=abc"))
-          expect(builder.method) == "GET"
+      it("has its parameters in the order every sdk sends them, whether or not the url ends in a slash") {
+        for url in ["http://edge.example.com", "http://edge.example.com/"] {
+          expect(request(url).url?.absoluteString) ==
+            "http://edge.example.com/features?apiKey=orm%2Fk1*tofu&apiKey=k2&contextSha=abc&sdk_version=2"
         }
       }
 
-      it("sends its own etag and context, even if the global headers have others") {
+      it("keeps the host's own query first, without any parameter of ours") {
+        expect(request("http://edge.example.com/?region=isaan&sdk_version=9&apiKey=x&b=a%26c").url?.absoluteString) ==
+          "http://edge.example.com/features?region=isaan&b=a%26c&apiKey=orm%2Fk1*tofu&apiKey=k2&contextSha=abc&sdk_version=2"
+      }
+
+      it("sends its own etag and context, whatever the application's headers are") {
         OpenAPIClientAPI.customHeaders["x-featurehub"] = "userkey=someone-else"
-        OpenAPIClientAPI.customHeaders["if-none-match"] = "someone-elses-etag"
+        OpenAPIClientAPI.customHeaders["x-global"] = "chago"
 
-        let builder = DefaultFeatureRequestor("http://edge.example.com")
-          .requestBuilder(apiKeys: ["k1"], contextSha: "abc", etag: "1234", header: "userkey=me")
-        let headers = (builder as! URLSessionRequestBuilder<[FeatureEnvironmentCollection]>).buildHeaders()
-
-        expect(headers["x-featurehub"]) == "userkey=me"
-        expect(headers["if-none-match"]) == "1234"
+        let mine = request("http://edge.example.com", etag: "1234", header: "userkey=ling",
+          headers: ["IF-NONE-MATCH": "someone-elses-etag", "x-gateway": "fiona"])
+        expect(mine.value(forHTTPHeaderField: "x-featurehub")) == "userkey=ling"
+        expect(mine.value(forHTTPHeaderField: "if-none-match")) == "1234"
+        expect(mine.value(forHTTPHeaderField: "x-gateway")) == "fiona"
+        expect(mine.value(forHTTPHeaderField: "x-global")) == "chago"
       }
 
-      it("sends no etag or context when there are none") {
-        let builder = DefaultFeatureRequestor("http://edge.example.com")
-          .requestBuilder(apiKeys: ["k1"], contextSha: "0", etag: nil, header: nil)
-        let headers = (builder as! URLSessionRequestBuilder<[FeatureEnvironmentCollection]>).buildHeaders()
-
-        expect(headers["x-featurehub"]).to(beNil())
-        expect(headers["if-none-match"]).to(beNil())
-      }
-    }
-
-    describe("a status the generated client throws for") {
-      func httpError(_ statusCode: Int, _ headers: [String: String] = [:]) -> Error {
-        let response = HTTPURLResponse(url: URL(string: "http://edge.example.com/features/")!, statusCode: statusCode,
-          httpVersion: nil, headerFields: headers)!
-        return ErrorResponse.error(statusCode, nil, response, DecodableRequestBuilderError.unsuccessfulHTTPStatusCode)
-      }
-
-      it("is handed back for a 404 so the edge can stop") {
-        let response = DefaultFeatureRequestor.response(from: httpError(404))
-        expect(response?.statusCode) == 404
-        expect(response?.body).to(beEmpty())
-      }
-
-      it("is handed back for a 400") {
-        expect(DefaultFeatureRequestor.response(from: httpError(400))?.statusCode) == 400
-      }
-
-      it("is handed back for a 304 with its headers") {
-        let response = DefaultFeatureRequestor.response(from: httpError(304, ["etag": "1234"]))
-        expect(response?.statusCode) == 304
-        expect(response?.header.first { $0.key.lowercased() == "etag" }?.value) == "1234"
-      }
-
-      it("is nothing when there was no response at all") {
-        expect(DefaultFeatureRequestor.response(from: ErrorResponse.error(-1, nil, nil, URLError(.notConnectedToInternet)))).to(beNil())
-        expect(DefaultFeatureRequestor.response(from: URLError(.timedOut))).to(beNil())
+      it("sends no etag or context when there are none, even if the application's headers have them") {
+        let mine = request("http://edge.example.com", headers: ["X-FeatureHub": "a=b", "If-None-Match": "x", "LAST-EVENT-ID": "y"])
+        expect(mine.value(forHTTPHeaderField: "x-featurehub")).to(beNil())
+        expect(mine.value(forHTTPHeaderField: "if-none-match")).to(beNil())
+        expect(mine.value(forHTTPHeaderField: "last-event-id")).to(beNil())
       }
     }
 
     describe("the edge given a real response") {
-      it("picks up the etag and cache-control whatever case their names are in") {
+      it("picks up the etag whatever case its name is in") {
         let requestor = ScriptedRequestor()
         let http = HTTPURLResponse(url: URL(string: "http://localhost/features/")!, statusCode: 200, httpVersion: "HTTP/1.1",
           headerFields: ["etag": "1234", "cache-control": "max-age=45"])!
@@ -87,7 +61,7 @@ final class RequestorTests: QuickSpec {
 
         await edge.poll()
         expect(edge.etag) == "1234"
-        expect(edge.timeoutInSeconds) == 45
+        expect(edge.timeoutInSeconds) == 30
       }
     }
 
@@ -95,7 +69,7 @@ final class RequestorTests: QuickSpec {
       it("stops and tells the repository on a 404") {
         let repo = Repository()
         let requestor = ScriptedRequestor()
-        requestor.respond = { _ in DefaultFeatureRequestor.response(from: httpError(404)) }
+        requestor.respond = { _ in Response(statusCode: 404, header: [:], body: [], bodyData: nil) }
         let edge = UseBasedEdge(repo, try! EdgeFeatureHubConfig("http://localhost", ["123/abc"]), 30, requestor: requestor)
 
         await edge.poll()
@@ -104,12 +78,6 @@ final class RequestorTests: QuickSpec {
         edge.ensureCacheExpired()
         await edge.poll()
         expect(requestor.calls.count) == 1
-      }
-
-      func httpError(_ statusCode: Int) -> Error {
-        let response = HTTPURLResponse(url: URL(string: "http://localhost/features/")!, statusCode: statusCode,
-          httpVersion: nil, headerFields: [:])!
-        return ErrorResponse.error(statusCode, nil, response, DecodableRequestBuilderError.unsuccessfulHTTPStatusCode)
       }
     }
   }

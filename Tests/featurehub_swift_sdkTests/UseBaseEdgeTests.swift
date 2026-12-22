@@ -116,19 +116,21 @@ final class UseBasedEdgeTests : QuickSpec {
 
         stub(repository) { r in
           r.updateFeatures(any()).thenDoNothing()
+          r.markEnvironmentStale().thenDoNothing()
         }
 
         await edge.poll()
         expect(edge._stopped).to(beTrue())
+        verify(repository).markEnvironmentStale()
 
         verify(repository).updateFeatures(equal(to: [f1, f2]))
       }
 
 
       describe("empty data") {
-        it("should update the cache timeout to 300 seconds") {
+        it("should leave the cache timeout alone whatever cache-control says, as that is for http caches") {
           await emptyDataCall(code: 200, ["cache-control": "private, max-age=300"])
-          expect(edge.timeoutInSeconds) == 300
+          expect(edge.timeoutInSeconds) == 30
           verify(repository).empty()
         }
 
@@ -153,10 +155,12 @@ final class UseBasedEdgeTests : QuickSpec {
           expect(edge._stopped).to(beFalse())
         }
 
-        it("should keep the etag and cache-control from a 304 but leave the features alone") {
+        it("should change nothing on a 304, the etag it was sent is still the right one") {
+          etag = "omu&co"
+          edge.etag = etag
           await emptyDataCall(code: 304, ["Etag": "rotated-etag", "Cache-Control": "private, max-age=120"])
-          expect(edge.etag) == "rotated-etag"
-          expect(edge.timeoutInSeconds) == 120
+          expect(edge.etag) == "omu&co"
+          expect(edge.timeoutInSeconds) == 30
           expect(edge._stopped).to(beFalse())
           verify(repository, never()).empty()
           verify(repository, never()).updateFeatures(any())

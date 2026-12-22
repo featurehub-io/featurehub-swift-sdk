@@ -129,10 +129,10 @@ final class ContextChangeTests: QuickSpec {
         await eventually { requestor.waiting == 1 }
 
         edge.contextChangeQueued()
-        repo.notReady()
+        repo.contextChanging()
         requestor.release()
         await inflight.value
-        expect(repo.readiness) == .notReady
+        expect(repo.readiness) == .stalled
 
         requestor.hold = false
         await edge.context_change("userkey=a")
