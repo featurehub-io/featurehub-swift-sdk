@@ -59,6 +59,14 @@ public struct FeatureSourceTarget {
   public let sendsContext: Bool
   /// to be sent with every request
   public let headers: [String: String]
+  internal let receiverForContext: (String) -> FeatureReceiver
+
+  /// A receiver for what is asked for with this header, the one `context_change` is given. It ignores everything
+  /// once the context has changed again, so an answer that comes late can't be taken for the new context's. Without
+  /// it, `receiver` takes whatever it is given to be for the context as it is now.
+  public func receiver(forContext header: String) -> FeatureReceiver {
+    receiverForContext(header)
+  }
 }
 
 /// How the SDK gets its features. Unless you choose otherwise it polls FeatureHub passively: when a feature
@@ -91,11 +99,7 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
     _apiKeys = apiKey
 
     _baseUrl = featurehubUrl
-    if _baseUrl.last == "/" {
-      _featuresUrl = _baseUrl + "features"
-    } else {
-      _featuresUrl = _baseUrl + "/features"
-    }
+    _featuresUrl = EdgeRequests(featurehubUrl).featuresUrl
     _snapshotContext = nil
 
     let clientKeys = apiKey.filter { $0.contains("*") }.count
@@ -111,7 +115,7 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
   ///   - sendContext: whether the server evaluates the features, so needs the context. If it doesn't then it
   ///     has to send the features' strategies.
   public init(featuresUrl: String, sendContext: Bool = true) throws {
-    if URL(string: featuresUrl)?.host == nil {
+    if SnapshotRequestor.url(featuresUrl, attributes: [:])?.host == nil {
       throw RuntimeError("The features url isn't a valid URL")
     }
     _baseUrl = featuresUrl
@@ -243,12 +247,14 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
 
   /// Gets the features from somewhere else entirely. The service gives them to the receiver it is passed:
   /// `poll()` is called when the first context is asked for and each time a feature is used,
-  /// `context_change()` when the context has changed, if it is sent the context.
+  /// `context_change()` when the context has changed, if it is sent the context, and what it
+  /// then asks for should go to `receiver(forContext:)`.
   @discardableResult
   public func featureSource(_ source: @escaping (FeatureSourceTarget) -> EdgeService) -> EdgeFeatureHubConfig {
     useEdge { [unowned self] repo, _ in
       let receiver = SourceReceiver(self.repo)
-      let target = FeatureSourceTarget(receiver: receiver, sendsContext: !self.clientEval, headers: self.lock.synchronized { self._http.headers })
+      let target = FeatureSourceTarget(receiver: receiver, sendsContext: !self.clientEval, headers: self.lock.synchronized { self._http.headers },
+        receiverForContext: { ContextReceiver(receiver, $0) })
       return SourceEdge(source(target), receiver)
     }
     return self
@@ -419,10 +425,12 @@ private final class ClosedEdge: EdgeService {
 /// Passes on what the application's own source of features gives us. Once the context has changed, features
 /// that arrive before the source has been told are for the old one, so mustn't be taken as the new one's.
 private final class SourceReceiver: FeatureReceiver {
-  private let repo: Repository
+  let repo: Repository
   private let lock = NSLock()
   // context changes that the source hasn't been told of yet
   private var pending = 0
+  // the header of the last one it was told of
+  private var header = ""
 
   init(_ repo: Repository) {
     self.repo = repo
@@ -432,13 +440,16 @@ private final class SourceReceiver: FeatureReceiver {
     lock.synchronized { pending += 1 }
   }
 
-  func tellingSource() {
-    lock.synchronized { pending = max(0, pending - 1) }
+  func tellingSource(_ newHeader: String) {
+    lock.synchronized {
+      pending = max(0, pending - 1)
+      header = newHeader
+    }
   }
 
-  private func ifCurrent(_ block: () -> Void) {
+  func ifCurrent(_ wanted: String? = nil, _ block: () -> Void) {
     lock.synchronized {
-      if pending == 0 {
+      if pending == 0 && (wanted == nil || wanted == header) {
         block()
       }
     }
@@ -463,6 +474,38 @@ private final class SourceReceiver: FeatureReceiver {
 
   func markEnvironmentStale() {
     repo.markEnvironmentStale()
+  }
+}
+
+/// Passes on what is for one context, for as long as that is the context
+private final class ContextReceiver: FeatureReceiver {
+  private let receiver: SourceReceiver
+  private let header: String
+
+  init(_ receiver: SourceReceiver, _ header: String) {
+    self.receiver = receiver
+    self.header = header
+  }
+
+  func receive(features: [FeatureState], source: String) {
+    receiver.ifCurrent(header) { receiver.repo.receive(features: features, source: source) }
+  }
+
+  func receive(feature: FeatureState, source: String) {
+    receiver.ifCurrent(header) { receiver.repo.receive(feature: feature, source: source) }
+  }
+
+  func receive(deleted: FeatureState, source: String) {
+    receiver.ifCurrent(header) { receiver.repo.receive(deleted: deleted, source: source) }
+  }
+
+  // a context that is rejected says nothing about the next
+  func receiveFailure() {
+    receiver.ifCurrent(header) { receiver.repo.receiveFailure() }
+  }
+
+  func markEnvironmentStale() {
+    receiver.repo.markEnvironmentStale()
   }
 }
 
@@ -495,16 +538,19 @@ private final class SourceEdge: EdgeService, ContextChangeAware {
   }
 
   func context_change(_ newHeader: String) async {
-    receiver.tellingSource()
     let finished = OneShot()
     let open: Bool = lock.synchronized {
       if !closed { changing = finished }
       return !closed
     }
     if open {
-      let source = self.source
       Task {
-        await source.context_change(newHeader)
+        // it may have been closed before this had its turn
+        if isOpen {
+          // not before now, as until the source is told what it gives us is for the old context
+          receiver.tellingSource(newHeader)
+          await source.context_change(newHeader)
+        }
         finished.fire()
       }
       await finished.wait() // closing ends this too

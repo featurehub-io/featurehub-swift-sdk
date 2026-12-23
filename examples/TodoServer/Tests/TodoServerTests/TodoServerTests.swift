@@ -91,7 +91,7 @@ struct TodoServerTests {
         #expect(processTitle(title, context) == expected)
     }
 
-    @Test("Intervals", arguments: [("0", 0), ("5s", 5), ("5000ms", 5), ("1.5m", 90), ("1h", 3600), ("30", nil), ("-5s", nil), ("1m30s", nil)])
+    @Test("Intervals", arguments: [("0", 0), ("5s", 5), ("5000ms", 5), ("1.5m", 90), ("1h", 3600), ("30", nil), ("0s", 0), ("0.0001s", nil), ("5.0001s", nil), ("1.1m", 66), ("0.4ms", nil), ("5.5s", nil), ("-5s", nil), ("1m30s", nil)])
     func intervals(text: String, seconds: Int?) {
         #expect(parseInterval(text) == seconds)
     }

@@ -144,8 +144,11 @@ final class PollingTests: XCTestCase {
   func testConnectingWhileTheContextChangesAsksOnceForEachContext() async throws {
     for (mode, start) in modes where mode != "streaming" {
       let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: false) }
-      let tries = 200
-      for number in 0..<tries {
+      // until either has been first, or it wasn't a race
+      var tries = 0
+      while tries < 200 || (tries < 5000 && [0, tries].contains(server.requests.count - tries)) {
+        let number = tries
+        tries += 1
         let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
         try start(config)
         let context = config.newContext()
@@ -327,18 +330,16 @@ final class PollingTests: XCTestCase {
       let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: mode == "streaming") }
       let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
       try start(config)
-      let context = try XCTUnwrap(config.newContext() as? ServerEvalFeatureContext)
-      await context.user("kwong").build()
-      for user in ["ling", "orm", "fiona", "chago", "sirilak"] {
-        _ = context.user(user)
-        _ = context.queueContextChange()
-      }
-      await context.build()
+      let edge = config.getEdge()
+      let changes = try XCTUnwrap(edge as? ContextChangeAware)
+      changes.contextChangeQueued()
+      await edge.context_change("userkey=kwong")
+      // all of them are on their way before the edge is given the first
+      let users = ["ling", "orm", "fiona", "chago", "sirilak"]
+      for _ in users { changes.contextChangeQueued() }
+      for user in users { await edge.context_change("userkey=\(user)") }
       await pause(0.1)
-      let asked = server.requests.dropFirst().compactMap { $0.headers["x-featurehub"] }
-      XCTAssertEqual(asked.last, "userkey=sirilak", mode)
-      // the first may have been sent before there was another
-      XCTAssertTrue(asked == ["userkey=sirilak"] || asked == ["userkey=ling", "userkey=sirilak"], "\(mode) \(asked)")
+      XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, ["userkey=kwong", "userkey=sirilak"], mode)
       XCTAssertEqual(config.repository.readiness, .ready, mode)
       config.close()
     }

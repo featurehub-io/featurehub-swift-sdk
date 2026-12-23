@@ -68,7 +68,10 @@ func parseInterval(_ text: String) -> Int? {
               let number = Double(digits) else {
             return nil
         }
-        return Int(exactly: (number * scale * 1000).rounded() / 1000)
+        // 1.1 minutes isn't quite 66 seconds as a Double
+        let seconds = number * scale
+        let whole = seconds.rounded()
+        return abs(seconds - whole) < 1e-9 * max(1, whole) && (whole > 0 || number == 0) ? Int(exactly: whole) : nil
     }
     return nil
 }

@@ -254,8 +254,8 @@ private extension NSNumber {
   var isBoolean: Bool { CFGetTypeID(self) == CFBooleanGetTypeID() }
   var isFloat: Bool { CFNumberIsFloatType(self) }
   #else
-  // CoreFoundation isn't there to ask, but it doesn't make a number of one of the types a boolean has
-  var isBoolean: Bool { ["B", "c"].contains(String(cString: objCType)) }
+  // CoreFoundation isn't there to ask, and an Int8 has the same objCType, but there is only one true and one false
+  var isBoolean: Bool { self === NSNumber(value: true) || self === NSNumber(value: false) }
   var isFloat: Bool { ["f", "d"].contains(String(cString: objCType)) }
   #endif
 }

@@ -15,6 +15,12 @@ if [ -z "$REQUIRED" ]; then
   exit 1
 fi
 
+# given anything else cuckoo_run downloads the latest, which we would then record as this one
+if ! echo "$REQUIRED" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+  echo "The Cuckoo version has to be like 1.10.0, and not $REQUIRED"
+  exit 1
+fi
+
 INSTALLED=""
 if [ -x "$GENERATOR" ] && [ -f "$VERSION_FILE" ]; then
   INSTALLED=$(cat "$VERSION_FILE")

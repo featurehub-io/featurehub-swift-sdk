@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v12)],
     dependencies: [
         // the FeatureHub SDK from the root of this repository
-        .package(path: "../.."),
+        .package(name: "featurehub-swift-sdk", path: "../.."),
     ],
     targets: [
         .testTarget(

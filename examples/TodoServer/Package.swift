@@ -12,7 +12,7 @@ let package = Package(
         // 🔵 Non-blocking, event-driven networking for Swift. Used for custom executors
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.101.0"),
         // 🚩 The FeatureHub SDK from the root of this repository.
-        .package(path: "../.."),
+        .package(name: "featurehub-swift-sdk", path: "../.."),
     ],
     targets: [
         .executableTarget(

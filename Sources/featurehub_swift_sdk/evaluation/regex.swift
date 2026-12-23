@@ -26,14 +26,38 @@ internal enum JavaScriptRegex {
       cache.setObject(entry, forKey: pattern as NSString)
     }
 
-    return entry.regex?.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
+    let units = codeUnits(text)
+    return entry.regex?.firstMatch(in: units, range: NSRange(location: 0, length: (units as NSString).length)) != nil
+  }
+
+  // JavaScript matches UTF-16 code units, so . is half of an emoji, but ICU matches whole characters. So each half
+  // becomes a character of its own, from the ones that are for private use.
+  private static func codeUnits(_ text: String) -> String {
+    guard text.unicodeScalars.contains(where: { $0.value > 0xffff }) else {
+      return text
+    }
+    var units = String.UnicodeScalarView()
+    for scalar in text.unicodeScalars {
+      if scalar.value > 0xffff {
+        units.append(contentsOf: scalar.utf16.map { privateUse(UInt32($0)) })
+      } else {
+        units.append(scalar)
+      }
+    }
+    return String(units)
+  }
+
+  private static func privateUse(_ surrogate: UInt32) -> Unicode.Scalar {
+    Unicode.Scalar(surrogate - 0xd800 + 0xe000)!
   }
 
   private static let word = "A-Za-z0-9_"
   private static let space = #"\t\n\u000B\f\r\p{Z}\uFEFF"#
 
   static func translate(_ pattern: String) -> String? {
-    let chars = Array(pattern)
+    let chars = Array(codeUnits(pattern))
+    // without any names \k is just the letter
+    let hasNames = pattern.range(of: #"\(\?<[^=!]"#, options: .regularExpression) != nil
     var out = ""
     var i = 0
     var inClass = false
@@ -72,12 +96,18 @@ internal enum JavaScriptRegex {
           // without its digits it is just the letter
           let digits = chars[i...].prefix(escaped == "x" ? 2 : 4)
           if digits.count == (escaped == "x" ? 2 : 4) && digits.allSatisfy({ $0.isASCII && $0.isHexDigit }) {
-            out += "\\\(escaped)" + String(digits)
+            let unit = UInt32(String(digits), radix: 16)!
+            if (0xd800...0xdfff).contains(unit) {
+              out.unicodeScalars.append(privateUse(unit))
+            } else {
+              out += "\\\(escaped)" + String(digits)
+            }
             i += digits.count
           } else {
             out.append(escaped)
           }
-        case "n", "r", "t", "f", "c", "k", "p", "P": out += "\\\(escaped)"
+        case "n", "r", "t", "f", "c": out += "\\\(escaped)"
+        case "k" where hasNames: out += "\\k"
         // any other letter is itself, where ICU would give some of them a meaning
         case _ where escaped.isASCII && escaped.isLetter: out.append(escaped)
         default: out += "\\\(escaped)"

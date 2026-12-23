@@ -21,6 +21,12 @@ It listens on port 8099, or `TODO_PORT`. It streams its features, unless one of 
 | `FEATUREHUB_CONNECT_TYPE` | `streaming`, `active` (polling) or `passive` (polling when a feature is used) |
 | `FEATUREHUB_CONNECT_INTERVAL` | how often to poll, such as `30s`. It is at least 5 seconds, or `0` to only ask once |
 
+Both kinds of polling need an interval, and with only an interval the polling is active:
+
+```bash
+FEATUREHUB_CONNECT_TYPE=passive FEATUREHUB_CONNECT_INTERVAL=30s swift run
+```
+
 These are read by the example, not by the SDK.
 
 ## The API

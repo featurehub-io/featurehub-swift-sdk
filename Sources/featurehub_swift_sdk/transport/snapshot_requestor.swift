@@ -42,22 +42,17 @@ internal final class SnapshotRequestor: ContextFeatureRequestor {
 
   /// the context goes on the end of the url's own parameters, replacing any with the same name
   internal static func url(_ url: String, attributes: [String: [String]]) -> URL? {
+    let parts = URLParts(url)
     let attributes = attributes.filter { !$0.value.isEmpty }
     if attributes.isEmpty {
-      return URL(string: url)
+      return URLParts.url(parts.base, parts.query)
     }
 
-    let parts = url.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
-    let theirs = (parts.count == 1 ? "" : parts[1]).split(separator: "&").filter { parameter in
-      let name = parameter.prefix(while: { $0 != "=" }).replacingOccurrences(of: "+", with: " ")
-      return attributes[name.removingPercentEncoding ?? name] == nil
-    }.map(String.init)
-
-    let userKey = ContextKeys.userKey.rawValue
-    let ours = attributes.keys.sorted { $0 == userKey ? $1 != userKey : $1 != userKey && $0 < $1 }.flatMap { name in
-      attributes[name]!.map { "\(percentEncode(name))=\(percentEncode($0))" }
+    // caches key on the whole URL, so every SDK has the context in the same order
+    let ours = attributes.map { (queryEncode($0.key), $0.value) }.sorted { $0.0 < $1.0 }.flatMap { name, values in
+      values.map { "\(name)=\(queryEncode($0))" }
     }
-    return URL(string: "\(parts[0])?\((theirs + ours).joined(separator: "&"))")
+    return URLParts.url(parts.base, (parts.parameters(without: Set(attributes.keys)) + ours).joined(separator: "&"))
   }
 
   func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?,

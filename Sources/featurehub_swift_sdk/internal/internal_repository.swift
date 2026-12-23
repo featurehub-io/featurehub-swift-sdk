@@ -57,7 +57,7 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
   // these are the features (by key) and the features that we may pretend
   // exist (until they do, but they may never do)
   private var features: [String: FeatureStateHolder] = [:]
-  // these are the actual features
+  // these are the actual features, so only ever holders which have one
   private var ids: [UUID: FeatureStateHolder] = [:]
   private var _ready: Readiness = Readiness.notReady;
   private var interceptors: [ValueInterceptor] = []
@@ -271,6 +271,7 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
       for feature in all {
         changed.formUnion(update(feature, current: current))
       }
+      changed.formUnion(removeReplaced(by: all))
       if !changed.isEmpty {
         changeListeners.send(changed)
       }
@@ -304,9 +305,25 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
     lock.synchronized {
       rawListeners.send(.deleted(feature, source: source))
       if let holder = holder(of: feature), holder.internalState != nil {
-        holder.setFeatureState(nil)
-        changeListeners.send([holder.key])
+        let key = holder.key
+        clear(holder)
+        changeListeners.send([key])
       }
+    }
+  }
+
+  // callers must hold the lock. Without its feature a holder is only found by its key, as whatever is next
+  // given that key is another feature.
+  private func clear(_ holder: FeatureStateHolder) {
+    if let state = holder.internalState {
+      ids.removeValue(forKey: state.id)
+    }
+    if let current = features[holder.key], current !== holder {
+      // another feature was renamed to its key
+      current.addFollower(holder)
+      holder.setFeatureState(current.internalState)
+    } else {
+      holder.setFeatureState(nil)
     }
   }
 
@@ -347,7 +364,7 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
       // a server evaluated feature can change its value without changing its version, and one from a
       // store may not be quite the same as FeatureHub's
       if heldVersion == newVersion && held.value == state.value && held.v == state.v && (held.l ?? false) == (state.l ?? false)
-          && held.id == state.id && held.type == state.type {
+          && held.id == state.id && held.type == state.type && (held.strategies ?? []) == (state.strategies ?? []) {
         return []
       }
       if held.id != state.id {
@@ -363,6 +380,10 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
       // another feature may have taken the old key since
       if features[oldKey] === holder {
         features.removeValue(forKey: oldKey)
+      }
+      // the application may have asked for the new key before there was a feature with it
+      if let placeholder = features[state.key], placeholder !== holder, placeholder.internalState == nil {
+        holder.addFollower(placeholder)
       }
       features[state.key] = holder
     }
@@ -380,7 +401,18 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
     var removed: Set<String> = []
     for (id, holder) in ids where !keepIds.contains(id) && !keepKeys.contains(holder.key) && holder.internalState != nil {
       removed.insert(holder.key)
-      holder.setFeatureState(nil)
+      clear(holder)
+    }
+    return removed
+  }
+
+  // callers must hold the lock. Once the others are updated, those whose keys were taken by a renamed feature
+  private func removeReplaced(by keep: [FeatureState]) -> Set<String> {
+    let keepIds = Set(keep.map { $0.id })
+    var removed: Set<String> = []
+    for (id, holder) in ids where !keepIds.contains(id) && features[holder.key] !== holder {
+      removed.insert(holder.key)
+      clear(holder)
     }
     return removed
   }

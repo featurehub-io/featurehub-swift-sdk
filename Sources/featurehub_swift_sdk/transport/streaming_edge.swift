@@ -308,6 +308,12 @@ internal final class StreamingEdge: EdgeService, ContextChangeAware, @unchecked 
 
   private func ended(_ reason: EventStreamConnection.End) {
     connection = nil
+    // the context is about to change, which connects again. Whatever this one was told was for the old one.
+    if pendingContextChanges > 0 {
+      attempt += 1
+      return
+    }
+
     var serverError = false
     var description = ""
     var opened = true

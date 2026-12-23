@@ -43,7 +43,7 @@ public struct FeatureStoreTarget {
 
   /// true if the features' strategies are evaluated in the SDK, so the features are the same for everyone
   public var clientEvaluated: Bool {
-    apiKey?.contains("*") == true
+    !sendsContext
   }
 
   /// the environment the API key is for. Without a key it is the same for everyone.

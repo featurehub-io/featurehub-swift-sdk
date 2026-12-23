@@ -3,7 +3,8 @@
 //
 
 import Foundation
-@testable import featurehub_swift_sdk
+import XCTest
+@testable @_spi(FeatureHub) import featurehub_swift_sdk
 import Quick
 import Nimble
 
@@ -196,5 +197,39 @@ final class ContextChangeTests: QuickSpec {
         expect(requestor.calls.last?.etag) == "etag-for-a"
       }
     }
+  }
+}
+
+final class ContextLabelTests: XCTestCase {
+  // an edge whose response for the old context arrives just as the next change is made
+  private final class LastMoment: EdgeService, ContextChangeAware {
+    let repo: Repository
+    var onQueued: (() -> Void)?
+    init(_ repo: Repository) { self.repo = repo }
+    func contextChangeQueued() { onQueued?() }
+    func poll() async {}
+    func context_change(_ newHeader: String) async {}
+    func close() {}
+  }
+
+  func testFeaturesThatArriveAsTheContextChangesAreTheOldContexts() async {
+    let repo = Repository()
+    func who(_ name: String) -> FeatureState { FeatureState(featureId: "1", key: "who", version: 1, type: .string, value: .init(name)) }
+    let edge = LastMoment(repo)
+    let context = ServerEvalFeatureContext(repo, edge)
+    context.user("ling")
+    _ = context.queueContextChange()
+    repo.updateFeatures([who("ling")])
+    context.user("orm")
+    _ = context.queueContextChange()
+    XCTAssertEqual(context.held("who", repo).header, "userkey=ling")
+
+    edge.onQueued = { repo.updateFeatures([who("orm")]) }
+    context.user("fiona")
+    _ = context.queueContextChange()
+    let held = context.held("who", repo)
+    XCTAssertEqual(held.state?.value, "orm")
+    XCTAssertEqual(held.header, "userkey=orm")
+    XCTAssertEqual(held.readiness, .stalled)
   }
 }

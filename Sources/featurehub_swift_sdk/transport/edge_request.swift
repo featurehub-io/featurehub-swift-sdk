@@ -7,33 +7,89 @@ import FoundationNetworking
 /// caches in front of Edge key on, so it only changes when the protocol does.
 internal let edgeProtocolVersion = 2
 
-/// The requests made to FeatureHub Edge. Caches key on the whole URL, so the parameters are always in the
-/// same order, and there is nothing in them that says which SDK is asking.
+/// A URL's parts, without its fragment. Caches key on the whole URL, so every SDK sends the query as it was
+/// written, except that they all encode the same characters: the ones a query can't have.
+internal struct URLParts {
+  let base: String
+  /// nil if there is no ?
+  let query: String?
+
+  init(_ url: String) {
+    // a character can be several scalars, one of which is what we are looking for
+    let parts = url.unicodeScalars.filter { !"\t\r\n".unicodeScalars.contains($0) }.prefix { $0 != "#" }
+      .split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+      .map { String(String.UnicodeScalarView($0)) }
+    base = parts.first ?? ""
+    query = parts.count < 2 ? nil : URLParts.encodingInvalid(parts[1])
+  }
+
+  /// the parameters which have none of these names
+  func parameters(without names: Set<String>) -> [String] {
+    // strings which look the same are equal, but their encoded forms are only equal if they are the same
+    let names = Set(names.map(percentEncode))
+    return (query ?? "").split(separator: "&").map(String.init).filter { parameter in
+      let name = String(parameter.prefix(while: { $0 != "=" }))
+      let decoded = name.replacingOccurrences(of: "+", with: " ").removingPercentEncoding
+      return !names.contains(percentEncode(decoded ?? name))
+    }
+  }
+
+  static func url(_ base: String, _ query: String?) -> URL? {
+    URL(string: base + (query.map { "?\($0)" } ?? ""))
+  }
+
+  private static let valid =
+    Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$()*+,;=:@/?&".utf8)
+  private static let hex = Set("0123456789abcdefABCDEF".utf8)
+
+  // the system would do this too, but it would also encode the % of everything that already was
+  private static func encodingInvalid(_ query: String) -> String {
+    let bytes = Array(query.utf8)
+    return bytes.indices.map { index in
+      let isEscape = bytes[index] == UInt8(ascii: "%") && index + 2 < bytes.count && hex.contains(bytes[index + 1]) && hex.contains(bytes[index + 2])
+      return isEscape || valid.contains(bytes[index]) ? String(UnicodeScalar(bytes[index])) : String(format: "%%%02X", bytes[index])
+    }.joined()
+  }
+}
+
+/// JavaScript's encodeURIComponent, and the ' which a query can't have
+internal func queryEncode(_ text: String) -> String {
+  percentEncode(text).replacingOccurrences(of: "'", with: "%27")
+}
+
+/// The requests made to FeatureHub Edge. Caches key on the whole URL, so every SDK makes exactly the same
+/// ones, and there is nothing in them that says which SDK is asking.
 internal struct EdgeRequests {
-  // the host without a trailing slash or its query string
+  // the host without its query, a trailing slash or the /features it can be given with
   private let base: String
-  // the host's own query string, which goes before ours
-  private let query: String
+  // the host's own parameters, which go before ours
+  private let hostParameters: [String]
 
   private static let ourParameters: Set<String> = ["apiKey", "contextSha", "sdk_version", "xfeaturehub"]
 
   init(_ host: String) {
-    let parts = host.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
-    var base = String(parts[0])
-    while base.hasSuffix("/") {
-      base.removeLast()
+    func withoutSlashes(_ text: String) -> String {
+      String(text.reversed().drop(while: { $0 == "/" }).reversed())
+    }
+
+    let parts = URLParts(host)
+    var base = withoutSlashes(parts.base)
+    // in http://features it is the name of the server
+    if base.hasSuffix("/features") && !base.hasSuffix("://features") {
+      base = withoutSlashes(String(base.dropLast("/features".count)))
     }
     self.base = base
+    hostParameters = parts.parameters(without: EdgeRequests.ourParameters)
+  }
 
-    query = parts.count == 1 ? "" : parts[1].split(separator: "&").filter { parameter in
-      let name = parameter.prefix(while: { $0 != "=" })
-      return !EdgeRequests.ourParameters.contains(name.removingPercentEncoding ?? String(name))
-    }.joined(separator: "&")
+  /// where features are asked for, without what is being asked
+  var featuresUrl: String {
+    "\(base)/features" + (hostParameters.isEmpty ? "" : "?" + hostParameters.joined(separator: "&"))
   }
 
   private func url(_ path: String, _ parameters: [(String, String)]) -> URL? {
-    let all = (query.isEmpty ? [] : [query]) + parameters.map { "\($0.0)=\(percentEncode($0.1))" }
-    return URL(string: "\(base)\(path)" + (all.isEmpty ? "" : "?" + all.joined(separator: "&")))
+    let all = hostParameters + parameters.map { "\($0.0)=\(queryEncode($0.1))" }
+    return URLParts.url("\(base)\(path)", all.isEmpty ? nil : all.joined(separator: "&"))
   }
 
   func poll(apiKeys: [String], contextSha: String) -> URL? {
@@ -54,8 +110,25 @@ internal struct HTTPOptions {
   private static let protocolHeaders: Set<String> = ["x-featurehub", "if-none-match", "last-event-id"]
 
   /// the application's own headers
-  var headers: [String: String] = [:]
-  var sessionConfiguration: URLSessionConfiguration = .default
+  var headers: [String: String]
+  var sessionConfiguration: URLSessionConfiguration {
+    didSet { sessionConfiguration = HTTPOptions.withoutProtocolHeaders(sessionConfiguration) }
+  }
+
+  init(headers: [String: String] = [:], sessionConfiguration: URLSessionConfiguration = .default) {
+    self.headers = headers
+    self.sessionConfiguration = HTTPOptions.withoutProtocolHeaders(sessionConfiguration)
+  }
+
+  // it adds its headers to every request which doesn't have them. The one we are given is the application's,
+  // so is left as it is.
+  private static func withoutProtocolHeaders(_ configuration: URLSessionConfiguration) -> URLSessionConfiguration {
+    guard let headers = configuration.httpAdditionalHeaders, let copy = configuration.copy() as? URLSessionConfiguration else {
+      return configuration
+    }
+    copy.httpAdditionalHeaders = headers.filter { !protocolHeaders.contains("\($0.key)".lowercased()) }
+    return copy
+  }
 
   /// a request with the application's headers, and then our own, which always win. An application can't
   /// send one of the protocol's headers even when we aren't, as it would be for the wrong features.
@@ -111,6 +184,6 @@ internal final class HTTPClient {
 /// the API key lets anyone read the features, so it isn't logged
 internal func withoutKeys(_ text: String, _ apiKeys: [String]) -> String {
   apiKeys.filter { !$0.isEmpty }.reduce(text) {
-    $0.replacingOccurrences(of: $1, with: "<API key>").replacingOccurrences(of: percentEncode($1), with: "<API key>")
+    $0.replacingOccurrences(of: $1, with: "<API key>").replacingOccurrences(of: queryEncode($1), with: "<API key>")
   }
 }

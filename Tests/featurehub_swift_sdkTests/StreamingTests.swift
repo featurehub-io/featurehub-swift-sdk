@@ -341,4 +341,28 @@ final class StreamingTests: XCTestCase {
     XCTAssertThrowsError(try EdgeFeatureHubConfig("http://localhost", ["omu/a", "omu/b"]).streaming())
     XCTAssertThrowsError(try EdgeFeatureHubConfig(featuresUrl: "http://localhost/features").streaming())
   }
+
+  /// the context changed before the old one was rejected, which says nothing about the new one
+  func testARejectionOfTheOldContextIsNotOneOfTheNew() async throws {
+    let server = try TestServer { request, _, exchange in
+      if request.headers["x-featurehub"] == "userkey=ling" {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { exchange.respond(400) }
+      } else {
+        exchange.stream()
+        exchange.event("features", "[\(feature("who", "\"orm\""))]")
+      }
+    }
+    let (repo, edge) = edge(server, "default/uni/ling")
+    let first = Task { await edge.context_change("userkey=ling") }
+    await waitUntil { server.requests.count == 1 }
+    edge.contextChangeQueued()
+    await first.value
+    await pause(0.5)
+    XCTAssertFalse(repo.connectionFailed)
+    XCTAssertEqual(server.requests.count, 1) // the change makes the next one
+    await edge.context_change("userkey=orm")
+    XCTAssertEqual(repo.feature("who").string, "orm")
+    XCTAssertEqual(server.requests.count, 2)
+    edge.close()
+  }
 }

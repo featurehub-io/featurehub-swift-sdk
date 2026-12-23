@@ -306,4 +306,43 @@ final class StrategyConformanceTests: XCTestCase {
       XCTAssertEqual(javaScriptString(value), text)
     }
   }
+
+  /// also checked with Node
+  func testLettersThatAreOnlySpecialInOtherEngines() {
+    for (pattern, text, matches) in [(#"^\p{L}$"#, "p{L}", true), (#"^\p{L}$"#, "o", false), (#"^\P{L}$"#, "P{L}", true), (#"^[\p{L}]+$"#, "{Lp}", true),
+                                     (#"^\k$"#, "k", true), (#"^\k<orm>$"#, "k<orm>", true), (#"^(?<orm>o)\k<orm>$"#, "oo", true)] {
+      XCTAssertEqual(JavaScriptRegex.search(pattern, in: text), matches, "\(pattern) \(text)")
+    }
+  }
+
+  /// these are in the specification too, and were checked with Node
+  func testRegexesMatchCodeUnits() {
+    for (pattern, text, matches) in [("^.$", "🍍", false), ("^..$", "🍍", true), ("^[🍍]$", "🍍", false), ("^[🍍]{2}$", "🍍", true), ("🍍", "a🍍b", true),
+                                     ("^🍍$", "🍌", false), (#"^\uD83C\uDF4D$"#, "🍍", true), (#"\uD83C"#, "🍍", true), ("^🍍+$", "🍍🍍", false),
+                                     ("^(🍍)+$", "🍍🍍", true), (#"^\S\S$"#, "🍍", true), (#"^\W\W$"#, "🍍", true), ("[🍌-🍍]", "a", false), ("^...$", "กขค", true)] {
+      XCTAssertEqual(JavaScriptRegex.search(pattern, in: text), matches, "\(pattern) \(text)")
+    }
+  }
+
+  func testSmallNumbersFromFoundationAreNotBooleans() {
+    XCTAssertEqual([NSNumber(value: Int8(127)), NSNumber(value: Int8(-1)), NSNumber(value: Int8(1)), NSNumber(value: false)].map { AttributeValue(any: $0) },
+      [.integer(127), .integer(-1), .integer(1), .boolean(false)])
+  }
+
+  /// they look the same, so Swift says they are equal, but they are hashed as they are written
+  func testPercentageKeysAreComparedAsTheyAreHashed() throws {
+    let (one, two) = ("caf\u{e9}", "cafe\u{301}")
+    XCTAssertEqual(one, two)
+    let context = try EvaluationAttributes(["first": one, "second": two])
+    let id = "kwong-pastry"
+    let (low, high) = (rolloutPercentage(key: one, featureId: id), rolloutPercentage(key: two, featureId: id))
+    XCTAssertNotEqual(low, high)
+    func strategy(_ name: String, _ percentage: Int) throws -> FeatureRolloutStrategy {
+      try JSONDecoder().decode(FeatureRolloutStrategy.self, from: Data(#"{"id":"\#(name)","percentage":\#(percentage),"percentageAttributes":["\#(name)"],"value":"x"}"#.utf8))
+    }
+    // neither share is enough on its own, so nothing matches
+    XCTAssertNil(RolloutStrategies.apply([try strategy("first", low - 1), try strategy("second", high - 1)], featureId: id, context: context))
+    // and the second is enough for its own key
+    XCTAssertEqual(RolloutStrategies.apply([try strategy("first", low - 1), try strategy("second", high)], featureId: id, context: context)?.strategyId, "second")
+  }
 }

@@ -62,7 +62,7 @@ final class Harness {
 
         // the todo server is polling, so we do too
         if let text = Harness.variable("FEATUREHUB_CONNECT_INTERVAL") {
-            guard text.hasSuffix("s"), let interval = Int(text.dropLast()) else {
+            guard let interval = parseInterval(text), interval > 0 else {
                 throw Failure("FEATUREHUB_CONNECT_INTERVAL has to be a whole number of seconds, such as 5s, and not \(text)")
             }
             try config.activePolling(interval)
@@ -182,9 +182,29 @@ final class Harness {
     /// the server may see a change later than we do
     func expect(_ title: String, for user: String) async throws {
         var titles: [String] = []
-        try await until(20, every: 1, "the list should have '\(title)', but has \(titles)") {
+        try await until(max(20, changeTimeout), every: 1, "the list should have '\(title)', but has \(titles)") {
             titles = try JSONDecoder().decode([Todo].self, from: await call("GET", "/todo/\(user)")).map { $0.title }
             return titles.contains(title)
         }
     }
+}
+
+/// The same as the todo server's (examples/TodoServer/Sources/TodoServer/FeatureHub.swift): 0, or a number of ms, s, m
+/// or h that comes to a whole number of seconds
+func parseInterval(_ text: String) -> Int? {
+    if text == "0" {
+        return 0
+    }
+    for (unit, scale) in [("ms", 0.001), ("s", 1), ("m", 60), ("h", 3600)] where text.hasSuffix(unit) {
+        let digits = text.dropLast(unit.count)
+        guard let first = digits.first, first.isNumber, digits.allSatisfy({ $0.isNumber || $0 == "." }),
+              let number = Double(digits) else {
+            return nil
+        }
+        // 1.1 minutes isn't quite 66 seconds as a Double
+        let seconds = number * scale
+        let whole = seconds.rounded()
+        return abs(seconds - whole) < 1e-9 * max(1, whole) && (whole > 0 || number == 0) ? Int(exactly: whole) : nil
+    }
+    return nil
 }

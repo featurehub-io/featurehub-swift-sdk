@@ -4,14 +4,15 @@
 import PackageDescription
 
 // This is used instead of Package.swift from Swift 6.4 (Xcode 27). It is the same, with the OpenFeature provider
-// added. A change to one nearly always has to be made to the other.
+// added, and for the OS versions it needs. A change to one nearly always has to be made to the other.
 
 let package = Package(
         name: "featurehub_swift_sdk",
         platforms: [
-            .iOS(.v13),
-            .macOS(.v11),
-            .tvOS(.v11),
+            // these are OpenFeature's, and the oldest that Xcode 27 can build for
+            .iOS(.v15),
+            .macOS(.v12),
+            .tvOS(.v15),
             .watchOS(.v9),
         ],
         products: [

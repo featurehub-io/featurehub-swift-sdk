@@ -49,7 +49,8 @@ a new one.
 
 Changing your one user's own attributes on that context is fine. `build()` waits for their new values, for up to 30
 seconds. Until they arrive, or if the request fails, you get the previous values and `context.readiness`
-is `stalled`. If the new ones arrive later they are still used.
+is `stalled`. If the new ones arrive later they are still used. If there have never been any features there are no
+previous values: `context.readiness` is still `notReady`, or `failed` if FeatureHub rejected the request.
 ====
 
 A config can be given several API keys, but they all have to be of the same kind.
@@ -181,7 +182,8 @@ if !result.success {
 * `headers(_:)` sends extra headers with each request, and `sessionConfiguration(_:)` changes how requests are made, to use
 a proxy for example.
 * `EdgeFeatureHubConfig(featuresUrl:sendContext:)` polls your own server for features rather than FeatureHub.
-* `featureSource(_:)` gets them from anything else.
+* `featureSource(_:)` gets them from anything else. With a server evaluated key, give what you fetch for a context to
+`receiver(forContext:)`, so that an answer which comes late isn't taken for the next context's.
 * `featureStore(_:)` attaches a `FeatureStore`, which can keep the features and supply them until FeatureHub does. If
 `FeatureStoreTarget.sendsContext` is true the features are for one context, so keep each context's apart.
 * `usagePlugin(_:)` is given what you pass to `recordUsage(_:context:params:)`, to send on to an analytics tool.

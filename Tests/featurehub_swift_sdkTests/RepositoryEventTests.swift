@@ -204,8 +204,100 @@ final class RepositoryEventTests: XCTestCase {
         repo.updateFeatures(set)
         XCTAssertEqual(repo.feature("ling-orm").string, expected)
       }
-      await pause(0.05)
-      XCTAssertEqual(changes.values.count, 1)
+      // listeners are told in order, so once this has arrived so has everything before it
+      repo.updateFeatures(set + [state("tofu", "last")])
+      await waitUntil { changes.values.contains(["tofu"]) }
+      XCTAssertEqual(changes.values, [["ling-orm"], ["tofu"]])
     }
+  }
+
+  private func made(_ id: String, _ key: String, _ value: AnyCodable, _ version: Int64 = 1) -> FeatureState {
+    FeatureState(featureId: id, key: key, version: version, type: .string, value: value)
+  }
+
+  /// the first was removed before the second was made, so nothing connects them but the key
+  func testALateDeleteLeavesTheFeatureMadeAfterItWasRemoved() {
+    for removal in ["delete", "set"] {
+      let repo = Repository()
+      repo.updateFeatures([made("1", "ling-orm", "old")])
+      if removal == "delete" { repo.deleteFeature(made("1", "ling-orm", "old")) } else { repo.updateFeatures([]) }
+      XCTAssertFalse(repo.feature("ling-orm").exists)
+      repo.updateFeature(made("2", "ling-orm", "new"))
+      repo.deleteFeature(made("1", "ling-orm", "old"))
+      XCTAssertEqual(repo.feature("ling-orm").string, "new", removal)
+      repo.deleteFeature(made("2", "ling-orm", "new"))
+      XCTAssertFalse(repo.feature("ling-orm").exists, removal)
+    }
+  }
+
+  /// the application may already have the feature with the key that another is renamed to
+  func testAFeatureAskedForBeforeAnotherIsRenamedToItsKey() async {
+    for whole in [false, true] {
+      let repo = Repository()
+      func send(_ state: FeatureState) { whole ? repo.updateFeatures([state]) : repo.updateFeature(state) }
+      let early = repo.feature("char-siu")
+      let told = Recorder<String?>()
+      early.addListener { told.add($0.string) }
+      send(made("1", "pastry", "mango"))
+      let original = repo.feature("pastry")
+
+      send(made("1", "char-siu", "durian", 2))
+      for feature in [early, original, repo.feature("char-siu")] {
+        XCTAssertEqual(feature.string, "durian", "\(whole)")
+        XCTAssertEqual(feature.key, "char-siu", "\(whole)")
+      }
+      await waitUntil { told.values == ["durian"] }
+      send(made("1", "char-siu", "tofu", 3))
+      XCTAssertEqual(early.string, "tofu")
+      await waitUntil { told.values == ["durian", "tofu"] }
+      repo.deleteFeature(made("1", "char-siu", "tofu"))
+      XCTAssertFalse(early.exists)
+      // and it is still the feature with that key
+      send(made("2", "char-siu", "made again"))
+      XCTAssertEqual([early, original].map { $0.string }, ["made again", "made again"])
+    }
+  }
+
+  func testAFeatureRenamedToTheKeyOfOneThatIsGoneReplacesIt() {
+    let repo = Repository()
+    repo.updateFeatures([made("1", "pastry", "mango"), made("2", "char-siu", "gone")])
+    let held = repo.feature("char-siu")
+    repo.updateFeatures([made("1", "char-siu", "durian", 2)])
+    XCTAssertEqual(repo.feature("char-siu").string, "durian")
+    XCTAssertEqual(held.string, "durian")
+    XCTAssertFalse(repo.feature("pastry").exists)
+    XCTAssertEqual(repo.featureStates.count, 1)
+  }
+
+  func testFeaturesThatSwapKeys() {
+    let repo = Repository()
+    repo.updateFeatures([made("1", "ling", "a"), made("2", "orm", "b")])
+    let (first, second) = (repo.feature("ling"), repo.feature("orm"))
+    repo.updateFeatures([made("1", "orm", "a", 2), made("2", "ling", "b", 2)])
+    XCTAssertEqual([repo.feature("ling").string, repo.feature("orm").string], ["b", "a"])
+    XCTAssertEqual([first.string, second.string], ["a", "b"])
+  }
+
+  /// what decides a rollout can change without the version, the value or the lock
+  func testAChangeToWhatDecidesARolloutIsAChange() async throws {
+    func rollout(_ id: String, _ value: String) throws -> FeatureState {
+      try JSONDecoder().decode(FeatureState.self, from: Data(#"{"id":"\#(id)","key":"pastry","version":1,"type":"STRING","value":"plain","strategies":[{"id":"s","value":"\#(value)","percentage":500000,"attributes":[]}]}"#.utf8))
+    }
+    let repo = Repository()
+    repo.updateFeatures([try rollout("fv1", "mango")])
+    let told = Recorder<String>()
+    let changed = Recorder<Set<String>>()
+    repo.feature("pastry").addListener { _ in told.add("told") }
+    repo.addFeaturesChangedListener(changed.add)
+    func value() -> Any? { repo.evaluate("pastry", repo.state("pastry"), try! EvaluationAttributes(["userkey": "user0"])).value }
+    XCTAssertEqual(value() as? String, "mango")
+
+    repo.updateFeatures([try rollout("fv1", "durian")])
+    XCTAssertEqual(value() as? String, "durian")
+    await waitUntil { told.values.count == 1 && changed.values.count == 1 }
+    repo.updateFeatures([try rollout("fv1", "durian")])
+    // the id is part of what the percentage is worked out from
+    repo.updateFeatures([try rollout("fv2", "durian")])
+    await waitUntil { told.values.count == 2 && changed.values.count == 2 }
   }
 }

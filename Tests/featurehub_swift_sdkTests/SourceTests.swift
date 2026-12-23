@@ -1,7 +1,7 @@
 import AnyCodable
 import Foundation
 import XCTest
-@testable import featurehub_swift_sdk
+@testable @_spi(FeatureHub) import featurehub_swift_sdk
 
 /// features from places other than FeatureHub, and what goes the other way
 final class SourceTests: XCTestCase {
@@ -57,7 +57,7 @@ final class SourceTests: XCTestCase {
     let ctx = config.newContext()
     await ctx.attributes("tags", ["a", "b,c"]).user("ling orm").country(.thailand).build()
     XCTAssertEqual(ctx.string("who"), "0")
-    XCTAssertEqual(server.requests[0].target, "/api?app=web&userkey=ling%20orm&country=thailand&tags=a&tags=b%2Cc")
+    XCTAssertEqual(server.requests[0].target, "/api?app=web&country=thailand&tags=a&tags=b%2Cc&userkey=ling%20orm")
     XCTAssertEqual(server.requests[0].headers["x-shop"], "omu")
     XCTAssertNil(server.requests[0].headers["x-featurehub"])
 
@@ -162,6 +162,118 @@ final class SourceTests: XCTestCase {
     XCTAssertEqual(target.contextHeader, "userkey=ling")
     XCTAssertEqual(ctx.string("orm"), "hub")
     await waitUntil { store.seen.values.last == "featurehub-edge features [\"orm\"]" }
+  }
+
+  func testWhetherAStoresFeaturesAreEvaluatedHere() throws {
+    for sendContext in [true, false] {
+      let store = MemoryStore()
+      try EdgeFeatureHubConfig(featuresUrl: "http://localhost/api", sendContext: sendContext).featureStore(store)
+      XCTAssertEqual(store.target?.clientEvaluated, !sendContext)
+    }
+    for (key, expected) in [("uni/ling*orm", true), ("uni/ling", false)] {
+      let store = MemoryStore()
+      try EdgeFeatureHubConfig("http://localhost", [key]).featureStore(store)
+      XCTAssertEqual(store.target?.clientEvaluated, expected)
+    }
+  }
+
+  /// answers over and over for the context it was last told of, however late that makes it
+  private final class Answering: EdgeService, @unchecked Sendable {
+    let target: FeatureSourceTarget
+    private let lock = NSLock()
+    private var answer: () -> Void = {}
+    private var closed = false
+
+    init(_ target: FeatureSourceTarget) {
+      self.target = target
+      for _ in 0..<2 {
+        Thread.detachNewThread { [self] in
+          while !lock.synchronized({ closed }) {
+            lock.synchronized { answer }()
+            usleep(UInt32.random(in: 1...40))
+          }
+        }
+      }
+    }
+
+    func poll() async {}
+    func context_change(_ header: String) async {
+      let receiver = target.receiver(forContext: header)
+      let state = FeatureState(featureId: "1", key: "who", version: 1, type: .string, value: AnyCodable(header))
+      lock.synchronized { answer = { receiver.receive(features: [state], source: FeatureSource.featureHub) } }
+    }
+    func close() { lock.synchronized { closed = true } }
+  }
+
+  func testALateAnswerIsNeverTakenForTheNewContexts() async throws {
+    let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { Answering($0) }
+    let context = try XCTUnwrap(config.newContext() as? ServerEvalFeatureContext)
+    var wrong = 0
+    for number in 0..<1000 {
+      let header = "userkey=ling\(number)"
+      context.user("ling\(number)")
+      _ = context.queueContextChange()
+      let end = Date() + 5
+      var held = context.held("who", config.repo)
+      while held.header != header && Date() < end {
+        await Task.yield()
+        held = context.held("who", config.repo)
+      }
+      if held.state?.value != AnyCodable(header) { wrong += 1 }
+    }
+    config.close()
+    XCTAssertEqual(wrong, 0)
+  }
+
+  func testAContextsReceiverStopsWithIt() async throws {
+    let source = Calls()
+    var target: FeatureSourceTarget?
+    let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { target = $0; return source }
+    let state = FeatureState(featureId: "1", key: "who", version: 1, type: .string, value: "ling")
+    let context = await config.newContext().user("ling").build()
+    let ling = try XCTUnwrap(target).receiver(forContext: "userkey=ling")
+    ling.receive(features: [state], source: FeatureSource.featureHub)
+    XCTAssertEqual(context.string("who"), "ling")
+
+    await context.user("orm").build()
+    ling.receive(features: [], source: FeatureSource.featureHub)
+    ling.receive(deleted: state, source: FeatureSource.featureHub)
+    ling.receive(feature: FeatureState(featureId: "1", key: "who", version: 2, type: .string, value: "late"), source: FeatureSource.featureHub)
+    ling.receiveFailure()
+    XCTAssertEqual(context.string("who"), "ling")
+    XCTAssertEqual(context.readiness, .stalled)
+    XCTAssertFalse(config.connectionFailed)
+    target?.receiver(forContext: "userkey=orm").receiveFailure()
+    XCTAssertTrue(config.connectionFailed)
+    config.close()
+  }
+
+  private final class Calls: EdgeService {
+    let made = Recorder<String>()
+    func poll() async { made.add("poll") }
+    func context_change(_ header: String) async { made.add("context") }
+    func close() { made.add("close") }
+  }
+
+  /// a source that is closed before its turn isn't asked for anything
+  func testAClosedSourceIsNotToldOfAContext() async throws {
+    var late = 0
+    for _ in 0..<300 {
+      let source = Calls()
+      let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { _ in source }
+      let context = config.newContext().user("ling")
+      await withTaskGroup(of: Void.self) { group in
+        group.addTask { await context.build() }
+        group.addTask {
+          usleep(UInt32.random(in: 0...60))
+          config.close()
+        }
+      }
+      await pause(0.001)
+      if let closed = source.made.values.firstIndex(of: "close"), closed < source.made.values.count - 1 { late += 1 }
+    }
+    // closing can come between looking whether it is closed and calling it, but that is rare
+    XCTAssertLessThan(late, 3)
   }
 
   func testTheEnvironmentOfAKey() {

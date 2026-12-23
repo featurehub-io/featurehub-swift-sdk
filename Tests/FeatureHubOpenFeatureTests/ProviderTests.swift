@@ -446,6 +446,114 @@ final class ProviderTests: XCTestCase {
     XCTAssertEqual(source.contexts, ["userkey=ling"])
   }
 
+  private let bad = user("orm", ["shop": .structure([:])])
+
+  /// it hasn't started until there is a context it can send, so what happens then is what happens at the start
+  func testStartingWithAContextThatCantBeSent() async throws {
+    for answer in ["features", "failure", "nothing"] {
+      let (provider, _, source, events) = try setUp("omu/ling", wait: 0.2) { source, header in
+        if answer == "features" { source.send(made("who", header)) }
+        if answer == "failure" { source.target.receiver.receiveFailure() }
+      }
+      await provider.initialize(initialContext: bad).value
+      assertThrows(.invalidContext) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: bad) }
+      XCTAssertEqual(source.contexts, [])
+      await provider.onContextSet(oldContext: bad, newContext: user("orm")).value
+      switch answer {
+      case "features":
+        await expect(events, ["error invalidContext", "ready"])
+        XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("orm")).value, "userkey=orm")
+      case "failure":
+        await expect(events, ["error invalidContext", "error providerFatal"])
+        assertThrows(.providerFatal) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("orm")) }
+      default:
+        await expect(events, ["error invalidContext", "error general"])
+        source.send(made("who", "late"))
+        await expect(events, ["error invalidContext", "error general", "ready"])
+      }
+    }
+  }
+
+  /// the application's context is the bad one, so nothing about the one before it is any news
+  func testAContextThatCantBeSentReplacesTheOneOnItsWay() async throws {
+    for starting in [true, false] {
+      let (provider, _, source, events) = try setUp("omu/ling", wait: 0.3) { source, header in
+        if header.contains("chago") { source.send(made("who", header)) }
+      }
+      if !starting { await provider.initialize(initialContext: user("chago")).value }
+      let pending = starting ? provider.initialize(initialContext: user("ling")) : provider.onContextSet(oldContext: nil, newContext: user("ling"))
+      let before = starting ? [] : ["ready", "reconciling"]
+      await expect(events, before)
+      await provider.onContextSet(oldContext: nil, newContext: bad).value
+      source.send(made("who", "ling"))
+      await pending.value
+      try await Task.sleep(nanoseconds: 400_000_000) // longer than it waits
+      await expect(events, before + ["error invalidContext"])
+      XCTAssertEqual(provider.status, .error)
+
+      // its features are here if it is given it again
+      await provider.onContextSet(oldContext: nil, newContext: user("ling")).value
+      XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("ling")).reason, "STATIC")
+      await expect(events, before + ["error invalidContext", starting ? "ready" : "contextChanged"])
+    }
+  }
+
+  func testWhatHappenedWhileTheContextWasBadIsToldAfterIt() async throws {
+    let (provider, _, source, events) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
+    await provider.initialize(initialContext: user("ling")).value
+    await provider.onContextSet(oldContext: nil, newContext: bad).value
+    source.send(made("who", "changed", version: 2))
+    source.target.receiver.markEnvironmentStale()
+    await expect(events, ["ready", "error invalidContext"])
+    await provider.onContextSet(oldContext: nil, newContext: user("ling")).value
+    await expect(events, ["ready", "error invalidContext", "contextChanged", "changed [\"who\"]", "stale"])
+    XCTAssertEqual(provider.status, .stale)
+  }
+
+  func testAskingAgainForTheSameContextDoesntWaitAnyLonger() async throws {
+    let (provider, _, source, events) = try setUp("omu/ling", wait: 1, onContext: { source, header in
+      if header.contains("ling") { source.send(made("who", header)) }
+    })
+    await provider.initialize(initialContext: user("ling")).value
+    let began = Date()
+    let first = provider.onContextSet(oldContext: nil, newContext: user("orm"))
+    try await Task.sleep(nanoseconds: 600_000_000)
+    let second = provider.onContextSet(oldContext: nil, newContext: user("orm"))
+    await first.value
+    await second.value
+    XCTAssertEqual(Date().timeIntervalSince(began), 1, accuracy: 0.3)
+    await expect(events, ["ready", "reconciling", "reconciling", "contextChanged"])
+
+    // once it has given up, asking again is another try
+    let retry = Date()
+    await provider.onContextSet(oldContext: nil, newContext: user("orm")).value
+    XCTAssertEqual(Date().timeIntervalSince(retry), 1, accuracy: 0.3)
+    source.send(made("who", "orm"))
+  }
+
+  func testAWaitThatIsOverIsForgotten() async throws {
+    let (provider, _, _, _) = try setUp("omu/ling", wait: 0.02) { source, header in
+      if header.contains("ling") { source.send(made("who", header)) }
+    }
+    await provider.initialize(initialContext: user("ling")).value
+    for number in 0..<5 {
+      await provider.onContextSet(oldContext: nil, newContext: user("orm\(number)")).value
+      XCTAssertEqual(provider.waiting, 0)
+    }
+  }
+
+  func testAChangeToAStrategyAloneIsReported() async throws {
+    func rollout(_ value: String) throws -> FeatureState {
+      try JSONDecoder().decode(FeatureState.self, from: Data(#"{"id":"1","key":"pastry","version":1,"type":"STRING","value":"plain","strategies":[{"id":"s","value":"\#(value)","percentage":1000000,"attributes":[]}]}"#.utf8))
+    }
+    let (provider, _, source, events) = try setUp("omu/ling*orm")
+    source.send(try rollout("mango"))
+    await provider.initialize(initialContext: nil).value
+    source.send(try rollout("durian"))
+    await expect(events, ["ready", "changed [\"pastry\"]"])
+    XCTAssertEqual(try provider.getStringEvaluation(key: "pastry", defaultValue: "", context: user("ling")).value, "durian")
+  }
+
   func testAServerThatNeverAnswersHoldsNothingUp() async throws {
     let config = try EdgeFeatureHubConfig("http://omu.invalid", ["omu/ling*orm"]).sessionConfiguration(silent())
     let provider = FeatureHubProvider(config, waitForReady: 0.3)

@@ -120,11 +120,11 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
     }
 
     logger.trace("server eval context, header changed to \(newHeader)")
+    // tell the edge first, so no more responses for the old context can arrive. The last may just have done.
+    (edge as? ContextChangeAware)?.contextChangeQueued()
     let hadFeatures = featuresAreCurrent
     let previousHeader = oldHeader
     oldHeader = newHeader
-    // tell the edge first, so a response for the old context can't make the repository ready again
-    (edge as? ContextChangeAware)?.contextChangeQueued()
     internalRepo.contextChanging()
     if hadFeatures {
       heldHeader = previousHeader ?? (featuresAreCurrent ? newHeader : "")

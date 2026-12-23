@@ -46,12 +46,16 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
   private var change: Change?
   // the context we last asked for
   private var header: String?
+  // the application's context is one we can't send. Until it gives us another nothing is news to it.
+  private var rejected = false
   // so that what is left of an earlier initialisation or context change can tell that it is
   private var lastId = 0
   private var waiters: [OneShot] = []
   private var listeners: [FeatureHubListener] = []
   // the features that the application knows about
   private var known: [String: FeatureState] = [:]
+  // and the context they were for
+  private var knownHeader: String?
   private var toldStale = false
 
   /// - Parameters:
@@ -86,14 +90,15 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     phase = .starting
     change = nil
     toldStale = false
+    rejected = false
 
     let attributes: EvaluationAttributes
     do {
       attributes = try EvaluationAttributes(openFeature: initialContext)
     } catch where sendsContext {
       // there is nothing to ask for until there is a context we can send
-      phase = .running
-      tracker.send(.error(invalid(error)))
+      header = nil
+      reject(error)
       return done()
     } catch {
       attributes = EvaluationAttributes() // each flag is evaluated for the context it is given
@@ -103,7 +108,12 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     header = attributes.header ?? ""
     // not waited for, as it takes as long as the server does
     config.changeContext(attributes)
-    return wait { provider in
+    return waitToStart(id)
+  }
+
+  // callers must hold the lock
+  private func waitToStart(_ id: Int) -> Future<Void, Never> {
+    wait(waitForReady) { provider in
       if provider.lastId == id && provider.phase == .starting {
         provider.phase = .timedOut
         provider.tracker.send(.error(ProviderEventDetails(
@@ -117,7 +127,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     defer { lock.unlock() }
 
     // otherwise there is nothing to fetch, each flag is evaluated for the context it is given
-    guard sendsContext, phase != .idle else {
+    guard sendsContext, phase != .idle, phase != .fatal else {
       return done()
     }
 
@@ -125,16 +135,19 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     do {
       attributes = try EvaluationAttributes(openFeature: newContext)
     } catch {
-      tracker.send(.error(invalid(error)))
+      reject(error)
       return done()
     }
 
+    let wasRejected = rejected
+    rejected = false
     listen()
     let newHeader = attributes.header ?? ""
     let unchanged = newHeader == header
     if unchanged && phase == .running && config.repository.readiness == .ready {
-      if status == .error { // the last one was invalid
-        tracker.send(.contextChanged(nil))
+      if wasRejected {
+        contextChanged()
+        settle() // whatever we didn't say meanwhile
       }
       return done()
     }
@@ -142,22 +155,31 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     header = newHeader
     config.changeContext(attributes)
     guard phase == .running else {
-      return wait { _ in } // it hasn't started yet, and this is now what it is starting with
+      // it hasn't started yet, and this is now what it is starting with
+      guard wasRejected else {
+        return wait(waitForReady) { _ in }
+      }
+      lastId += 1
+      phase = .starting
+      return waitToStart(lastId)
     }
 
     if stopped {
       change = nil
       contextChanged()
+      settle()
       return done()
     }
 
     lastId += 1
     let id = lastId
     // asking again for the same context doesn't give us any longer to answer with the old one's features
-    let deadline = unchanged ? change?.deadline : nil
-    change = Change(id: id, header: newHeader, deadline: deadline ?? .now() + waitForReady)
+    let deadline = (unchanged ? change?.deadline : nil) ?? .now() + waitForReady
+    change = Change(id: id, header: newHeader, deadline: deadline)
     tracker.send(.reconciling(nil))
-    return wait { provider in
+    // but if it had given up already then this is another try
+    let left = (Double(deadline.uptimeNanoseconds) - Double(DispatchTime.now().uptimeNanoseconds)) / 1_000_000_000
+    return wait(left > 0 ? left : waitForReady) { provider in
       if provider.change?.id == id {
         provider.change?.late = true
         provider.tracker.send(.contextChanged(nil))
@@ -185,17 +207,31 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     Future { $0(.success(())) }
   }
 
-  // callers must hold the lock. Waits for the features, for as long as we were told to
-  private func wait(_ timedOut: @escaping (FeatureHubProvider) -> Void) -> Future<Void, Never> {
+  // callers must hold the lock. The context is one we can't send, so there is no longer one on its way
+  private func reject(_ error: Error) {
+    lastId += 1
+    rejected = true
+    change = nil
+    if phase == .starting {
+      phase = .timedOut
+    }
+    tracker.send(.error(ProviderEventDetails(message: error.localizedDescription, errorCode: .invalidContext)))
+    finishWaiting()
+  }
+
+  // callers must hold the lock. Waits for the features
+  private func wait(_ seconds: TimeInterval, _ timedOut: @escaping (FeatureHubProvider) -> Void) -> Future<Void, Never> {
     let waiter = OneShot()
     waiters.append(waiter)
-    let seconds = waitForReady
     return Future { promise in
       Task { [self] in
         self.settle() // they may be here already
         await waiter.wait(seconds)
         self.settle()
-        self.locked { timedOut(self) }
+        self.locked {
+          self.waiters.removeAll { $0 === waiter }
+          timedOut(self)
+        }
         promise(.success(()))
       }
     }
@@ -207,13 +243,16 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     block()
   }
 
+  /// how many calls are waiting for features
+  internal var waiting: Int {
+    lock.lock()
+    defer { lock.unlock() }
+    return waiters.count
+  }
+
   private func finishWaiting() {
     waiters.forEach { $0.fire() }
     waiters = []
-  }
-
-  private func invalid(_ error: Error) -> ProviderEventDetails {
-    ProviderEventDetails(message: error.localizedDescription, errorCode: .invalidContext)
   }
 
   // MARK: events
@@ -252,20 +291,22 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
         return
       }
       // stopping with the first features still leaves us with them
-      guard readiness == .ready || (stopped && readiness == .stalled) else {
+      guard !rejected, readiness == .ready || (stopped && readiness == .stalled) else {
         return
       }
       phase = .running
-      known = held()
+      (known, knownHeader) = (held(), header)
       tracker.send(.ready(nil))
       finishWaiting()
+    case .running where rejected:
+      return
     case .running:
       if let waiting = change {
         guard readiness == .ready || stopped else {
           return
         }
         change = nil
-        known = held()
+        (known, knownHeader) = (held(), header)
         if !waiting.late {
           contextChanged()
         } else if config.featuresHeader == waiting.header {
@@ -275,8 +316,9 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
         finishWaiting()
       } else if header != nil && (!sendsContext || readiness == .ready || stopped) {
         let now = held()
-        let changed = Set(known.keys).union(now.keys).filter { differs(known[$0], now[$0]) }
-        known = now
+        // that they differ from another context's isn't a change
+        let changed = knownHeader != header ? [] : Set(known.keys).union(now.keys).filter { differs(known[$0], now[$0]) }
+        (known, knownHeader) = (now, header)
         if !changed.isEmpty {
           tracker.send(.configurationChanged(ProviderEventDetails(flagsChanged: changed.sorted())))
         }
@@ -308,7 +350,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
       return (old == nil) != (new == nil)
     }
     return old.version != new.version || old.value != new.value || (old.l ?? false) != (new.l ?? false) || old.v != new.v
-      || old.id != new.id || old.type != new.type
+      || old.id != new.id || old.type != new.type || (old.strategies ?? []) != (new.strategies ?? [])
   }
 
   // MARK: evaluation
@@ -364,10 +406,14 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
 
   private func resolve<T>(_ key: String, _ defaultValue: T, _ context: EvaluationContext?, _ kind: FlagKind<T>) throws -> ProviderEvaluation<T> {
     lock.lock()
-    let phase = self.phase
+    let (phase, rejected) = (self.phase, self.rejected)
     lock.unlock()
     switch phase {
     case .idle: throw OpenFeatureError.providerNotReadyError
+    case .timedOut where rejected:
+      // there is nothing to ask for until there is a context we can send
+      let valid = (try? EvaluationAttributes(openFeature: context)) != nil
+      throw valid ? OpenFeatureError.providerNotReadyError : OpenFeatureError.invalidContextError
     case .starting, .timedOut:
       // the first request may have failed, and with passive polling this is all that makes another
       config.refreshIfStale()

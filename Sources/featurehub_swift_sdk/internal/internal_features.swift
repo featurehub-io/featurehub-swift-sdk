@@ -10,6 +10,8 @@ internal class FeatureStateHolder: RepositoryFeatureState {
   let parentState: FeatureStateHolder?
   let clientContext: InternalContext?
   private let listeners: Listeners<Void>
+  // others the application was given for the key this feature now has, which are to be the same as this one
+  private var followers: [FeatureStateHolder] = []
 
   public init(key: String, repo: InternalFeatureRepository,
               featureState: FeatureState? = nil,
@@ -153,10 +155,20 @@ internal class FeatureStateHolder: RepositoryFeatureState {
       _key = k
     }
 
+    // the id is part of what a percentage is worked out from
+    let rollsOut = !(state?.strategies ?? []).isEmpty
     if old?.value != state?.value || old?.l != state?.l || old?.type != state?.type || old?.strategies != state?.strategies
-        || (old == nil) != (state == nil) {
+        || (old == nil) != (state == nil) || (rollsOut && old?.featureId != state?.featureId) {
       listeners.send(())
     }
+    followers.forEach { $0.setFeatureState(state) }
+  }
+
+  /// from the next time this is set, the other one is whatever this is
+  func addFollower(_ other: FeatureStateHolder) {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    followers.append(other)
   }
 
   func addListener(_ listener: @escaping (RepositoryFeatureState) -> Void) -> FeatureHubListener {

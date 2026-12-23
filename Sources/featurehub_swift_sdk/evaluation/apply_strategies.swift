@@ -23,9 +23,10 @@ internal enum RolloutStrategies {
   /// the first of the strategies that matches the context, nil if none do
   static func apply(_ strategies: [FeatureRolloutStrategy], featureId: String, context: EvaluationAttributes) -> AppliedStrategy? {
     var percentage = 0
-    var percentageKey: String?
+    // the bytes, as those are what is hashed and strings can be equal without having the same ones
+    var percentageKey: [UInt8]?
     // percentage strategies follow on from each other, so this is how much is used up for each key
-    var used: [String: Int] = [:]
+    var used: [[UInt8]: Int] = [:]
     let defaultKey = context.defaultPercentageKey
 
     // one with an attribute we don't know the meaning of can't match
@@ -46,10 +47,11 @@ internal enum RolloutStrategies {
         continue
       }
 
-      let key = percentageAttributes.isEmpty ? defaultKey! : context.percentageKey(percentageAttributes)
+      let text = percentageAttributes.isEmpty ? defaultKey! : context.percentageKey(percentageAttributes)
+      let key = Array(text.utf8)
       if key != percentageKey {
         percentageKey = key
-        percentage = rolloutPercentage(key: key, featureId: featureId)
+        percentage = rolloutPercentage(key: text, featureId: featureId)
       }
 
       if percentage <= (hasAttributes ? 0 : used[key, default: 0]) + share,

@@ -65,7 +65,7 @@ case $1 in
       DOWNLOAD="latest"
       shift
     else
-      DOWNLOAD=$(echo "$2" | grep -e "\d\d*\.\d\d*\.\d\d*")
+      DOWNLOAD=$(echo "$2" | grep -e "[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*")
       if [[ ! -z $DOWNLOAD ]]; then
         shift
       else
