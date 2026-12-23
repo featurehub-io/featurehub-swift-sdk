@@ -121,6 +121,11 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
     lock.synchronized { features[key] }?.internalState
   }
 
+  /// all from the same moment
+  func held(_ key: String) -> (state: FeatureState?, forContext: Bool, readiness: Readiness) {
+    lock.synchronized { (features[key]?.internalState, _forContext, _ready) }
+  }
+
   /// every feature that exists
   var featureStates: [FeatureState] {
     lock.synchronized { features.values.compactMap { $0.internalState } }
@@ -341,7 +346,8 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
       }
       // a server evaluated feature can change its value without changing its version, and one from a
       // store may not be quite the same as FeatureHub's
-      if heldVersion == newVersion && held.value == state.value && held.v == state.v && held.id == state.id && held.type == state.type {
+      if heldVersion == newVersion && held.value == state.value && held.v == state.v && (held.l ?? false) == (state.l ?? false)
+          && held.id == state.id && held.type == state.type {
         return []
       }
       if held.id != state.id {

@@ -197,6 +197,120 @@ final class StreamingTests: XCTestCase {
     XCTAssertEqual(server.requests.map { $0.headers["last-event-id"] }, [nil, "2"])
   }
 
+  func testBuildingAContextOnlyWaitsSoLongForAQuietStream() async throws {
+    let release = DispatchSemaphore(value: 0)
+    let server = try TestServer { _, _, exchange in
+      exchange.stream()
+      exchange.event("ack", "{}")
+      DispatchQueue.global().async {
+        release.wait()
+        exchange.event("features", "[\(feature("tofu", "\"char-siu\""))]", id: "1")
+      }
+    }
+    let repo = Repository()
+    let edge = StreamingEdge(repo, host: server.url, apiKey: "default/uni/ling", options: HTTPOptions(), policy: ReconnectPolicy(), contextTimeout: 0.5)
+    let context = ServerEvalFeatureContext(repo, edge)
+    let began = Date()
+    await context.user("ling").build()
+    XCTAssertEqual(Date().timeIntervalSince(began), 0.5, accuracy: 0.3)
+    XCTAssertEqual(context.readiness, .notReady)
+
+    release.signal() // late, but still used
+    await waitUntil { context.string("tofu") == "char-siu" }
+    XCTAssertEqual(context.readiness, .ready)
+    XCTAssertEqual(server.requests.count, 1)
+    edge.close()
+  }
+
+  /// FeatureHub can be silent for minutes, and closing mustn't wait for it to say something
+  func testClosingAQuietStreamEndsItStraightAway() async throws {
+    // where it is closed from, and whether the server has answered by then
+    for (place, answers) in [("outside", true), ("outside", false), ("feature listener", true), ("readiness listener", true)] {
+      let dropped = Recorder<Date>()
+      let server = try TestServer { _, _, exchange in
+        exchange.whenDropped { dropped.add(Date()) }
+        if answers {
+          exchange.stream()
+          exchange.event("features", "[\(feature("kwong-pastry", "\"mango\""))]", id: "1")
+        }
+      }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling*orm"]).streaming()
+      // when closing started and how long it took
+      let closed = Recorder<(Date, TimeInterval)>()
+      let close = {
+        let start = Date()
+        config.close()
+        closed.add((start, Date().timeIntervalSince(start)))
+      }
+      if place == "feature listener" { config.repository.feature("kwong-pastry").addListener { _ in close() } }
+      if place == "readiness listener" { config.repository.addReadinessListener { if $0 == .ready { close() } } }
+
+      _ = config.newContext()
+      if place == "outside" {
+        await waitUntil { answers ? config.repository.readiness == .ready : server.requests.count == 1 }
+        await pause(0.3)
+        XCTAssertEqual(dropped.values.count, 0, "\(place) \(answers)")
+        close()
+      }
+      await waitUntil { closed.values.count == 1 && dropped.values.count == 1 }
+      let (start, took) = try XCTUnwrap(closed.values.first)
+      let end = try XCTUnwrap(dropped.values.first)
+      XCTAssertLessThan(took, 0.5, "\(place) \(answers)")
+      XCTAssertLessThan(end.timeIntervalSince(start), 1, "\(place) \(answers)")
+      await pause(0.3)
+      XCTAssertEqual(server.requests.count, 1, "\(place) \(answers)")
+    }
+  }
+
+  func testClosingWhileWaitingToRetryConnectsNoMore() async throws {
+    for status in [200, 503] {
+      let server = try TestServer { _, _, exchange in
+        if status == 200 { // it is dropped
+          exchange.stream()
+          exchange.close()
+        } else {
+          exchange.respond(status)
+        }
+      }
+      // both wait for 0.5 seconds
+      let policy = ReconnectPolicy(networkErrorDelay: 0.5, serverErrorDelay: 0.5, backoffMultiplier: 1)
+      func start() async throws -> EdgeFeatureHubConfig {
+        let before = server.requests.count
+        let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling*orm"]).streaming(reconnectPolicy: policy)
+        _ = config.newContext()
+        await waitUntil { server.requests.count == before + 1 }
+        await pause(0.2)
+        return config
+      }
+      let closed = try await start()
+      closed.close()
+      await pause(0.8)
+      XCTAssertEqual(server.requests.count, 1, "\(status)")
+
+      // one that isn't closed does retry, so there was something to stop
+      let open = try await start()
+      await waitUntil { server.requests.count == 3 }
+      open.close()
+    }
+  }
+
+  func testNothingIsLeftReadingAQuietStreamOnceItIsCancelled() async throws {
+    let server = try TestServer { _, _, exchange in
+      exchange.stream()
+      exchange.event("ack", "{}")
+    }
+    let read = Recorder<Data>()
+    let queue = DispatchQueue(label: "ormkorn")
+    var connection: EventStreamConnection? = EventStreamConnection(URLRequest(url: URL(string: server.url)!), configuration: .ephemeral,
+      readTimeout: 360, queue: queue, onData: read.add, onEnd: { _ in })
+    weak var left = connection
+    await waitUntil { !read.values.isEmpty }
+    queue.sync { connection?.cancel() }
+    connection = nil
+    // the session keeps it for as long as it is reading
+    await waitUntil { left == nil }
+  }
+
   func testDelays() {
     let policy = ReconnectPolicy()
     XCTAssertEqual((1...8).map { policy.delay(failures: $0, serverError: false, serverRetry: nil) }, [3, 6, 12, 24, 48, 96, 192, 300])

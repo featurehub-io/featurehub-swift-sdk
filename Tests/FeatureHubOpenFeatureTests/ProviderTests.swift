@@ -208,7 +208,7 @@ final class ProviderTests: XCTestCase {
     await provider.initialize(initialContext: user("orm")).value
 
     // a date strategy has started to match, say
-    var locked = made("tofu", "x", version: 2)
+    var locked = made("tofu", "x")
     locked.l = true
     var strategy = made("uni", "x")
     strategy.v = "omu-co"
@@ -298,6 +298,105 @@ final class ProviderTests: XCTestCase {
     await provider.onContextSet(oldContext: nil, newContext: user("orm")).value
     // the features changed too, but that is what a context change is
     await expect(events, ["ready", "reconciling", "contextChanged"])
+  }
+
+  /// the config may already have the features of someone else
+  func testAnotherContextsFeaturesAreNeverTheInitialOnes() async throws {
+    for answer in ["features", "nothing", "failure"] {
+      let (provider, config, source, _) = try setUp("omu/ling", wait: 0.3) { source, header in
+        if header == "userkey=ling" {
+          source.send(made("who", "ling"))
+        } else {
+          DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
+            if answer == "features" { source.send(made("who", "orm")) }
+            if answer == "failure" { source.target.receiver.receiveFailure() }
+          }
+        }
+      }
+      let context = await config.newContext().user("ling").build()
+      XCTAssertEqual(context.string("who"), "ling")
+
+      let orm = user("orm")
+      let initialised = provider.initialize(initialContext: orm)
+      assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "-", context: orm) }
+      await initialised.value
+      XCTAssertEqual(source.contexts, ["userkey=ling", "userkey=orm"], answer)
+      if answer == "features" {
+        XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "-", context: orm).value, "orm")
+      } else {
+        assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "-", context: orm) }
+      }
+    }
+  }
+
+  /// whether the context is set, or it is initialised again, before the first features are here
+  func testTheLastContextGivenWhileStartingWins() async throws {
+    for again in ["initialised", "set"] {
+      // it answers each context in turn, taking its time
+      let (provider, config, source, _) = try setUp("omu/ling") { source, header in
+        usleep(200_000)
+        source.send(made("who", header))
+      }
+      let (ling, orm) = (user("ling"), user("orm"))
+      let first = provider.initialize(initialContext: ling)
+      while source.contexts.isEmpty { await Task.yield() }
+      let second = again == "set" ? provider.onContextSet(oldContext: ling, newContext: orm) : provider.initialize(initialContext: orm)
+
+      // ling's features must never be given to orm
+      var seen: Set<String> = []
+      let end = Date() + 0.7
+      while Date() < end {
+        if let result = try? provider.getStringEvaluation(key: "who", defaultValue: "-", context: orm) {
+          seen.insert("\(result.value) \(result.reason ?? "")")
+        }
+        try? await Task.sleep(nanoseconds: 2_000_000)
+      }
+      XCTAssertEqual(seen, ["userkey=orm STATIC"], again)
+      await first.value
+      await second.value
+      XCTAssertEqual(provider.status, .ready, again)
+      XCTAssertEqual(source.contexts.last, "userkey=orm", again)
+      XCTAssertEqual(config.repository.readiness, .ready, again)
+    }
+  }
+
+  func testReadingWhileTheContextChangesNeverGivesAnothersValue() async throws {
+    let (provider, _, _, _) = try setUp("omu/ling") { source, header in source.send(made("who", header)) }
+    let users = ["ling", "orm"]
+    await provider.initialize(initialContext: user("ling")).value
+
+    let end = Date() + 2
+    let wrong = Recorded(), right = Recorded()
+    let readers = (0..<8).map { number in
+      Task.detached {
+        let name = users[number % 2]
+        let context = user(name)
+        while Date() < end {
+          for _ in 0..<100 {
+            guard let result = try? provider.getStringEvaluation(key: "who", defaultValue: "-", context: context) else { continue }
+            // one that says it is stale may be the previous context's
+            if result.reason != "STALE" { (result.value == "userkey=\(name)" ? right : wrong).add() }
+          }
+          await Task.yield()
+        }
+      }
+    }
+    var changes = 0
+    while Date() < end {
+      changes += 1
+      await provider.onContextSet(oldContext: user(users[(changes + 1) % 2]), newContext: user(users[changes % 2])).value
+    }
+    for reader in readers { await reader.value }
+    XCTAssertEqual(wrong.count, 0, "of \(right.count), with \(changes) changes")
+    XCTAssertGreaterThan(right.count, 1000)
+    XCTAssertGreaterThan(changes, 100)
+  }
+
+  private final class Recorded: @unchecked Sendable {
+    private let lock = NSLock()
+    private var total = 0
+    func add() { lock.synchronized { total += 1 } }
+    var count: Int { lock.synchronized { total } }
   }
 
   func testFeaturesThatComeAfterTheWaitAreReported() async throws {

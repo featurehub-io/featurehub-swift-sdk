@@ -30,8 +30,8 @@ extension NSLocking {
     waiter?.resume()
   }
 
-  /// only one task can wait
-  public func wait(_ timeout: TimeInterval) async {
+  /// only one task can wait. Without a timeout it has to be certain to be fired.
+  public func wait(_ timeout: TimeInterval? = nil) async {
     await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
       let alreadyFired: Bool = lock.synchronized {
         if !fired {
@@ -41,7 +41,7 @@ extension NSLocking {
       }
       if alreadyFired {
         continuation.resume()
-      } else {
+      } else if let timeout = timeout {
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { self.fire() }
       }
     }

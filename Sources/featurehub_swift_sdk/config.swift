@@ -78,6 +78,7 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
   var _repo: Repository?
   var _serverContext: ClientContext?
   var _edge: EdgeService?
+  private var _closed = false
   // the application may ask for contexts from several threads at once, so the lazily created
   // repository, edge and server context are guarded to make sure only one of each is ever made
   private let lock = NSRecursiveLock()
@@ -246,7 +247,9 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
   @discardableResult
   public func featureSource(_ source: @escaping (FeatureSourceTarget) -> EdgeService) -> EdgeFeatureHubConfig {
     useEdge { [unowned self] repo, _ in
-      source(FeatureSourceTarget(receiver: self.repo, sendsContext: !self.clientEval, headers: self.lock.synchronized { self._http.headers }))
+      let receiver = SourceReceiver(self.repo)
+      let target = FeatureSourceTarget(receiver: receiver, sendsContext: !self.clientEval, headers: self.lock.synchronized { self._http.headers })
+      return SourceEdge(source(target), receiver)
     }
     return self
   }
@@ -327,6 +330,11 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
       if let edge = _edge {
         return edge
       }
+      if _closed {
+        let edge = ClosedEdge()
+        _edge = edge
+        return edge
+      }
 
       if _edgeProvider == nil {
         usePolling(EdgeFeatureHubConfig.defaultTimeout, active: false)
@@ -385,13 +393,132 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
     return repo.readiness
   }
 
-  /// Stops getting updates. The features that have been received can still be used.
+  /// Stops getting updates, for good. The features that have been received can still be used.
   public func close() {
     let (edge, stores): (EdgeService?, [FeatureStore]) = lock.synchronized {
+      _closed = true
       defer { _stores = [] }
       return (_edge, _stores)
     }
-    edge?.close()
+    if let polling = edge as? UseBasedEdge {
+      polling.closeForGood()
+    } else {
+      edge?.close()
+    }
     stores.forEach { $0.close() }
+  }
+}
+
+/// for a config that was closed before it had connected
+private final class ClosedEdge: EdgeService {
+  func poll() async {}
+  func context_change(_ newHeader: String) async {}
+  func close() {}
+}
+
+/// Passes on what the application's own source of features gives us. Once the context has changed, features
+/// that arrive before the source has been told are for the old one, so mustn't be taken as the new one's.
+private final class SourceReceiver: FeatureReceiver {
+  private let repo: Repository
+  private let lock = NSLock()
+  // context changes that the source hasn't been told of yet
+  private var pending = 0
+
+  init(_ repo: Repository) {
+    self.repo = repo
+  }
+
+  func contextChangeQueued() {
+    lock.synchronized { pending += 1 }
+  }
+
+  func tellingSource() {
+    lock.synchronized { pending = max(0, pending - 1) }
+  }
+
+  private func ifCurrent(_ block: () -> Void) {
+    lock.synchronized {
+      if pending == 0 {
+        block()
+      }
+    }
+  }
+
+  func receive(features: [FeatureState], source: String) {
+    ifCurrent { repo.receive(features: features, source: source) }
+  }
+
+  func receive(feature: FeatureState, source: String) {
+    ifCurrent { repo.receive(feature: feature, source: source) }
+  }
+
+  func receive(deleted: FeatureState, source: String) {
+    ifCurrent { repo.receive(deleted: deleted, source: source) }
+  }
+
+  // these are about the source, whatever the context
+  func receiveFailure() {
+    repo.receiveFailure()
+  }
+
+  func markEnvironmentStale() {
+    repo.markEnvironmentStale()
+  }
+}
+
+/// the application's own source of features, which isn't asked for any once it is closed
+private final class SourceEdge: EdgeService, ContextChangeAware {
+  private let source: EdgeService
+  private let receiver: SourceReceiver
+  private let lock = NSLock()
+  private var closed = false
+  // the context change that the source is dealing with
+  private var changing: OneShot?
+
+  init(_ source: EdgeService, _ receiver: SourceReceiver) {
+    self.source = source
+    self.receiver = receiver
+  }
+
+  func contextChangeQueued() {
+    receiver.contextChangeQueued()
+  }
+
+  private var isOpen: Bool {
+    lock.synchronized { !closed }
+  }
+
+  func poll() async {
+    if isOpen {
+      await source.poll()
+    }
+  }
+
+  func context_change(_ newHeader: String) async {
+    receiver.tellingSource()
+    let finished = OneShot()
+    let open: Bool = lock.synchronized {
+      if !closed { changing = finished }
+      return !closed
+    }
+    if open {
+      let source = self.source
+      Task {
+        await source.context_change(newHeader)
+        finished.fire()
+      }
+      await finished.wait() // closing ends this too
+    }
+  }
+
+  func close() {
+    let first: Bool = lock.synchronized {
+      defer { closed = true }
+      changing?.fire()
+      return !closed
+    }
+    if first {
+      source.close()
+    }
   }
 }

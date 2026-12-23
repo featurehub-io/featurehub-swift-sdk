@@ -178,10 +178,8 @@ internal class FeatureStateHolder: RepositoryFeatureState {
     }
 
     guard let state = existingState else {
-      // the first request may have failed, and using a feature is all that makes a passive edge ask again
-      if repo.readiness == .notReady {
-        used(key, nil, nil, type!)
-      }
+      // the last request may have failed, and using a feature is all that makes a passive edge ask again
+      used(key, nil, nil, type!)
       return nil
     }
     guard state.type == type else {

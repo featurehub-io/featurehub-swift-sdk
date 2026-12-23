@@ -174,6 +174,16 @@ final class StrategyConformanceTests: XCTestCase {
   }
 
   /// FeatureHub may add one later, and the rest of the feature still has to work
+  // the specification's mixed_regex_vectors, which are for the values in either order
+  func testAnInvalidPatternAmongTheValues() throws {
+    for (pattern, supplied, result) in [("a++", "orm", true), ("(", "orm", true), ("[z-a]", "ling", false)] {
+      for values in [[pattern, "^orm$"], ["^orm$", pattern]] {
+        let attribute = FeatureRolloutStrategyAttribute(conditional: .regex, fieldName: "who", values: values.map { AnyCodable($0) }, type: .string)
+        XCTAssertEqual(StrategyMatcher.match(AttributeValue(any: supplied)!, attribute), result, "\(values) \(supplied)")
+      }
+    }
+  }
+
   // the specification's mixed_ip_vectors, which are for the values in either order
   func testAnInvalidIpAddressAmongTheValues() throws {
     for (conditional, values, supplied, result) in [

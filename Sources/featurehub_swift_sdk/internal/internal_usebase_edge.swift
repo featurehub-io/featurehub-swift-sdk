@@ -97,6 +97,8 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
   private var _contextGeneration: Int = 0
   // context changes that have been queued but haven't reached context_change yet
   private var _pendingContextChanges: Int = 0
+  // the context change that is waiting for its features, until there is a newer one
+  private var _contextWaiter: OneShot?
   // the request that currently owns _callActive
   private var _requestCount: Int = 0
   private var _activeRequest: Int?
@@ -246,8 +248,10 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
   func contextChangeQueued() {
     lock.synchronized {
       _pendingContextChanges += 1
-      // anything in flight is now for a context on its way out
+      // anything in flight is now for a context on its way out, so don't hold up the new one waiting for it
       _contextGeneration += 1
+      _contextWaiter?.fire()
+      _contextWaiter = nil
     }
   }
 
@@ -334,6 +338,7 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
   }
 
   func context_change(_ newHeader: String, attributes: [String: [String]]) async {
+    let answered = OneShot()
     let request: PollRequest? = lock.synchronized {
       if _pendingContextChanges > 0 {
         _pendingContextChanges -= 1
@@ -365,19 +370,35 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
         return nil
       }
 
+      _contextWaiter = answered
       // claim the request now so a poll() from elsewhere can't take it before we make it
       return claimRequest()
     }
 
     if let request = request {
-      await perform(request)
+      Task {
+        await perform(request)
+        answered.fire()
+      }
+      await answered.wait()
     }
   }
 
+  // a new context still gets its features
   func close() {
     lock.synchronized {
       _closed = true
       _nextPoll?.cancel()
+    }
+  }
+
+  // the config is closed, so nothing is to be asked for again
+  func closeForGood() {
+    lock.synchronized {
+      _stopped = true
+      close()
+      _contextWaiter?.fire()
+      _contextWaiter = nil
     }
   }
 }

@@ -335,7 +335,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
 
   /// Throws if there are no features to use for the context.
   /// - Returns: true if the features are for the previous context, as this one's haven't arrived
-  private func usingPrevious(_ attributes: EvaluationAttributes) throws -> Bool {
+  private func usingPrevious(_ attributes: EvaluationAttributes, _ feature: HeldFeature) throws -> Bool {
     guard sendsContext else {
       return false
     }
@@ -343,7 +343,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     lock.lock()
     defer { lock.unlock() }
     let wanted = attributes.header ?? ""
-    guard let held = config.featuresHeader else {
+    guard let held = feature.header else {
       throw OpenFeatureError.providerNotReadyError
     }
     if stopped {
@@ -353,7 +353,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
       }
       return false
     }
-    if config.repository.readiness == .ready && header == wanted {
+    if feature.readiness == .ready && held == wanted {
       return false
     }
     if let change = change, .now() >= change.deadline {
@@ -380,9 +380,11 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
       throw OpenFeatureError.invalidContextError
     }
     config.refreshIfStale()
-    let previous = try usingPrevious(attributes)
+    // looked at once, as another context's features may arrive at any time
+    let held = config.held(key)
+    let previous = try usingPrevious(attributes, held)
 
-    let found = config.evaluate(key, attributes)
+    let found = config.evaluate(key, held, attributes)
     guard let state = found.state else {
       throw OpenFeatureError.flagNotFoundError(key: key)
     }

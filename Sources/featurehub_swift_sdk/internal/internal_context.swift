@@ -51,6 +51,8 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
   // how many of those changes have been made, and how many have finished
   private var changesQueued = 0
   private var changesFinished = 0
+  /// how many seconds build() waits for the features, however they come
+  internal var buildLimit: TimeInterval = 30
   // the context the features were for when it last changed
   private var heldHeader: String?
   let edge: EdgeService
@@ -71,11 +73,30 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
     buildLock.synchronized { featuresAreCurrent ? oldHeader ?? "" : heldHeader }
   }
 
+  internal func held(_ key: String, _ repo: Repository) -> HeldFeature {
+    // the context can't change while we have this lock
+    buildLock.synchronized {
+      let held = repo.held(key)
+      return HeldFeature(state: held.state, header: held.forContext ? oldHeader ?? "" : heldHeader, readiness: held.readiness)
+    }
+  }
+
   @discardableResult
   override func build() async -> ClientContext {
     // wait for this context to reach the edge, even if an earlier build queued it
     if let change = queueContextChange() {
-      await change.value
+      let finished = OneShot()
+      Task {
+        var waitingFor: Task<Void, Never>? = change
+        while let change = waitingFor {
+          await change.value
+          // if it has changed again meanwhile, it is that change which brings the features for how it is now
+          let last = buildLock.synchronized { lastContextChange }
+          waitingFor = last == change ? nil : last
+        }
+        finished.fire()
+      }
+      await finished.wait(buildLimit)
     }
 
     return self

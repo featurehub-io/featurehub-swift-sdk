@@ -29,14 +29,28 @@ if context.feature("UPPERCASE_TEXT").enabled {
 By default the features are used for six minutes (360 seconds). The next time one is used after that, the SDK asks the
 FeatureHub server if there are new ones.
 
+[#keys]
 === Client or server evaluated keys
 
 * With a *server evaluated* key the context is sent to FeatureHub, which decides the value of each feature for it. Every
-call to `newContext()` gives you the same context, as only one can have its features at a time. It suits an app with one
-user.
+call to `newContext()` gives you the same context, as only one can have its features at a time. It is for one user only.
 * With a *client evaluated* key (it has a `*` in it) FeatureHub sends the rollout strategies, and the SDK works out the
 value of each feature. The context never leaves the app, changing it needs no request, and you can have as many as you
 like. The strategies, and whatever is in them, can be seen by anybody with the app.
+
+[WARNING]
+====
+A server evaluated key is for one user, one config (or OpenFeature provider) and one context. Never, ever more.
+
+The SDK holds one context's features at a time, so if you break this rule and switch to another user, you get the
+previous user's values until the new user's arrive, and for as long as the request for them fails. A server that handles
+many users needs a client evaluated key. When somebody else signs in to your app, close the config (or provider) and make
+a new one.
+
+Changing your one user's own attributes on that context is fine. `build()` waits for their new values, for up to 30
+seconds. Until they arrive, or if the request fails, you get the previous values and `context.readiness`
+is `stalled`. If the new ones arrive later they are still used.
+====
 
 A config can be given several API keys, but they all have to be of the same kind.
 
@@ -51,6 +65,9 @@ values given that set of attributes.
 ----
 await context.user("user@email.com").attribute("warehouseId", warehouseId).build()
 ----
+
+With a server evaluated key that has to be the context of <<keys,your one user>>: change their attributes, but never
+change it to another user.
 
 There are several well known ids, such as userKey, session, country, platform, device and
 version. You can also set any arbitrary single or multi-valued attribute for evaluation
@@ -108,7 +125,8 @@ await config.waitForReadiness(timeoutInSeconds: 5)
 |===
 | `notReady` | there are no features yet
 | `ready` | there are, and they are being kept up to date
-| `stalled` | there are, but they are for the previous context, or won't be updated any more
+| `stalled` | there are, but they are for the context as it was before you changed it (with a server evaluated key, which is
+<<keys,only ever for one user>>), or won't be updated any more
 | `failed` | FeatureHub rejected the request before there were any, because the API key is wrong for example
 |===
 
@@ -198,8 +216,8 @@ knows, and anything else is a custom attribute. An attribute can't be an object.
 * The variant is the id of the rollout strategy that decided the value, and the flag metadata has the feature's version,
 type and properties.
 * A feature with no value gives you your default, with the reason `DISABLED`.
-* With a server evaluated key, changing the context has to fetch its features. Wait for that with
-`setEvaluationContextAndWait`. Until they arrive you get the previous context's values with the reason `STALE`, and after
+* A server evaluated key is <<keys,only ever for one user>>. When their attributes change, their features have to be
+fetched. Wait for that with `setEvaluationContextAndWait`. Until they arrive you get their previous values with the reason `STALE`, and after
 10 seconds (`waitForReady`) your defaults.
 * `client.track` gives the event to the config's usage plugins.
 * The provider closes the config when it is shut down, so make a new one if you need to start again.

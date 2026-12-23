@@ -12,9 +12,19 @@ import Foundation
   public let split: Bool
 }
 
+/// A feature and whose it is, from the same moment. Asked for separately, another context's features could
+/// arrive in between.
+@_spi(FeatureHub) public struct HeldFeature {
+  /// nil if the feature doesn't exist
+  public let state: FeatureState?
+  /// the x-featurehub header of the context it is for, nil if there are no features or they are evaluated here
+  public let header: String?
+  public let readiness: Readiness
+}
+
 internal extension Repository {
-  func evaluate(_ key: String, _ context: EvaluationAttributes) -> EvaluatedFeature {
-    guard let state = state(key) else {
+  func evaluate(_ key: String, _ state: FeatureState?, _ context: EvaluationAttributes) -> EvaluatedFeature {
+    guard let state = state else {
       return EvaluatedFeature(state: nil, value: nil, strategyId: nil, split: false)
     }
 
@@ -38,7 +48,19 @@ internal extension Repository {
 // for the OpenFeature provider, which evaluates each flag for whatever context it is given
 @_spi(FeatureHub) public extension EdgeFeatureHubConfig {
   func evaluate(_ key: String, _ attributes: EvaluationAttributes) -> EvaluatedFeature {
-    repo.evaluate(key, attributes)
+    repo.evaluate(key, repo.state(key), attributes)
+  }
+
+  func held(_ key: String) -> HeldFeature {
+    if !clientEval, let context = newContext() as? ServerEvalFeatureContext {
+      return context.held(key, repo)
+    }
+    let held = repo.held(key)
+    return HeldFeature(state: held.state, header: nil, readiness: held.readiness)
+  }
+
+  func evaluate(_ key: String, _ held: HeldFeature, _ attributes: EvaluationAttributes) -> EvaluatedFeature {
+    repo.evaluate(key, held.state, attributes)
   }
 
   var featureStates: [FeatureState] {

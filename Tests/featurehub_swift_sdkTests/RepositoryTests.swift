@@ -159,11 +159,11 @@ final class RepositoryTests: QuickSpec {
         expect(feat.locked).to(beTrue())
       }
 
-      it("update a feature and it won't change if the version and value hasn't changed") {
+      it("should update if only the lock has changed and the version stays the same") {
         repo.updateFeature(FeatureState(id: f1.id, key: "bool", l: true, version: 1, type: .boolean, value: true))
         expect(feat.enabled).to(beTrue())
         expect(feat.version).to(equal(1))
-        expect(feat.locked).to(beFalse())
+        expect(feat.locked).to(beTrue())
       }
 
       it("should update if the value has changed but the version stays the same") {

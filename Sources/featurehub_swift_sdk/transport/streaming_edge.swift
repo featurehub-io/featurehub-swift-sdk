@@ -44,7 +44,7 @@ internal final class StreamingEdge: EdgeService, ContextChangeAware, @unchecked 
   /// after that
   static let defaultReadTimeout: TimeInterval = 360
   // how long building a context waits for its features
-  private static let contextTimeout: TimeInterval = 30
+  private let contextTimeout: TimeInterval
 
   // all of the state below is only used on this queue
   private let queue = DispatchQueue(label: "io.featurehub.stream")
@@ -80,7 +80,8 @@ internal final class StreamingEdge: EdgeService, ContextChangeAware, @unchecked 
   private var nextWaiter = 0
 
   init(_ repo: InternalFeatureRepository, host: String, apiKey: String, options: HTTPOptions, policy: ReconnectPolicy,
-       readTimeout: TimeInterval = StreamingEdge.defaultReadTimeout, shortConnection: TimeInterval = 10) {
+       readTimeout: TimeInterval = StreamingEdge.defaultReadTimeout, shortConnection: TimeInterval = 10,
+       contextTimeout: TimeInterval = 30) {
     self.repo = repo
     requests = EdgeRequests(host)
     self.apiKey = apiKey
@@ -88,6 +89,7 @@ internal final class StreamingEdge: EdgeService, ContextChangeAware, @unchecked 
     self.policy = policy
     self.readTimeout = readTimeout
     self.shortConnection = shortConnection
+    self.contextTimeout = contextTimeout
   }
 
   deinit {
@@ -109,6 +111,8 @@ internal final class StreamingEdge: EdgeService, ContextChangeAware, @unchecked 
   func contextChangeQueued() {
     queue.sync {
       pendingContextChanges += 1
+      // the features for the context before it are ignored from now on, so nothing should wait for them
+      resumeWaiters()
     }
   }
 
@@ -146,7 +150,7 @@ internal final class StreamingEdge: EdgeService, ContextChangeAware, @unchecked 
     nextWaiter += 1
     let id = nextWaiter
     waiters[id] = continuation
-    queue.asyncAfter(deadline: .now() + StreamingEdge.contextTimeout) { [weak self] in
+    queue.asyncAfter(deadline: .now() + contextTimeout) { [weak self] in
       self?.waiters.removeValue(forKey: id)?.resume()
     }
   }

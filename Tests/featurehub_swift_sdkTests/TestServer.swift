@@ -32,6 +32,11 @@ final class TestServer {
       })
     }
 
+    /// told when the other end has gone, which it can only be once it has sent its request
+    func whenDropped(_ block: @escaping () -> Void) {
+      connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, _, _ in block() }
+    }
+
     func respond(_ status: Int, _ body: String = "", _ headers: [String: String] = [:]) {
       let all = ["Content-Type": "application/json", "Content-Length": "\(body.utf8.count)", "Connection": "close"]
         .merging(headers) { $1 }

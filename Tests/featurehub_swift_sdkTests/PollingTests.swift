@@ -74,6 +74,353 @@ final class PollingTests: XCTestCase {
     XCTAssertEqual(server.requests.count, 2)
   }
 
+  func testReadingAFeatureAsksAgainAfterAContextChangeFailed() async throws {
+    let server = try TestServer { _, count, exchange in
+      exchange.respond(count == 1 ? 503 : 200, "[\(environment(feature("orm", "\"sirilak\"")))]")
+    }
+    let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"]).passivePolling(60)
+    let context = await config.newContext().user("ling").build()
+    await context.user("orm").build()
+    XCTAssertEqual(config.repository.readiness, .stalled)
+    XCTAssertNil(context.string("tofu"))
+    await pause(0.1)
+    XCTAssertEqual(server.requests.count, 2) // no more often than the interval
+
+    try XCTUnwrap(config.getEdge() as? UseBasedEdge).ensureCacheExpired()
+    XCTAssertNil(context.string("tofu")) // which isn't held
+    await waitUntil { config.repository.readiness == .ready }
+    XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, ["userkey=ling", "userkey=orm", "userkey=orm"])
+  }
+
+  private typealias Start = (EdgeFeatureHubConfig) throws -> Void
+  private let modes: [(String, Start)] = [("passive", { try $0.passivePolling(5) }), ("active", { try $0.activePolling(5) }), ("streaming", { try $0.streaming() })]
+
+  private func answer(_ exchange: TestServer.Exchange, streaming: Bool) {
+    if streaming {
+      exchange.stream()
+      exchange.event("features", "[\(feature("orm", "\"sirilak\""))]")
+    } else {
+      exchange.respond(200, "[\(environment(feature("orm", "\"sirilak\"")))]")
+    }
+  }
+
+  func testStartingFromManyThreadsMakesOneConnection() async throws {
+    for (mode, start) in modes {
+      for key in ["default/uni/ling", "default/uni/ling*orm"] {
+        let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: mode == "streaming") }
+        let config = try EdgeFeatureHubConfig(server.url, [key])
+        try start(config)
+        DispatchQueue.concurrentPerform(iterations: 20) { _ in _ = config.start() }
+        await waitUntil { config.repository.readiness == .ready }
+        await pause(0.1)
+        XCTAssertEqual(server.requests.count, 1, "\(mode) \(key)")
+        config.close()
+      }
+    }
+  }
+
+  func testStartingOnceAContextHasItsFeaturesDoesNotAskAgain() async throws {
+    for (mode, start) in modes {
+      let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: mode == "streaming") }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+      try start(config)
+      let context = await config.newContext().user("ling").build()
+      XCTAssertEqual(config.repository.readiness, .ready, mode)
+
+      let edge = config.getEdge()
+      await withTaskGroup(of: Void.self) { group in
+        for _ in 0..<20 {
+          group.addTask { await edge.poll() }
+          group.addTask { await context.build() }
+        }
+      }
+      await pause(0.1)
+      XCTAssertEqual(server.requests.count, 1, mode)
+      config.close()
+    }
+  }
+
+  /// the first poll must not take the new context's header, as the context's own request is on its way
+  func testConnectingWhileTheContextChangesAsksOnceForEachContext() async throws {
+    for (mode, start) in modes where mode != "streaming" {
+      let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: false) }
+      let tries = 200
+      for number in 0..<tries {
+        let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+        try start(config)
+        let context = config.newContext()
+        let edge = config.getEdge()
+        // each starts at a slightly different time, so that either can be first
+        await withTaskGroup(of: Void.self) { group in
+          group.addTask {
+            usleep(UInt32.random(in: 0...60))
+            await context.user("ling\(number)").build()
+          }
+          for _ in 0..<4 {
+            group.addTask {
+              usleep(UInt32.random(in: 0...200))
+              await edge.poll()
+            }
+          }
+        }
+        config.close()
+      }
+      await pause(0.1)
+      // one with no context may come first
+      let asked = Dictionary(grouping: server.requests.compactMap { $0.headers["x-featurehub"] }) { $0 }
+      XCTAssertEqual(asked.count, tries, mode)
+      XCTAssertEqual(asked.filter { $0.value.count > 1 }.count, 0, mode)
+      // or it wasn't a race
+      let without = server.requests.count - tries
+      XCTAssertGreaterThan(without, 0, mode)
+      XCTAssertLessThan(without, tries, mode)
+    }
+  }
+
+  /// answers after a while, though a stream is open from the start
+  private func slowly(_ exchange: TestServer.Exchange, _ request: TestServer.Request, streaming: Bool, after delay: TimeInterval) {
+    let state = feature("who", "\"\(request.headers["x-featurehub"] ?? "")\"")
+    if streaming {
+      exchange.stream()
+      exchange.event("ack", #"{"status":"discover"}"#)
+    }
+    DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
+      if streaming {
+        exchange.event("features", "[\(state)]")
+      } else {
+        exchange.respond(200, "[\(environment(state))]")
+      }
+    }
+  }
+
+  func testBuildingWaitsForTheFeatures() async throws {
+    var early: [String] = []
+    for (mode, start) in modes {
+      let server = try TestServer { request, _, exchange in self.slowly(exchange, request, streaming: mode == "streaming", after: 0.4) }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+      try start(config)
+      let context = await config.newContext().user("ling").build()
+      if context.string("who") != "userkey=ling" { early.append("\(mode) first") }
+
+      // two changes, and neither is done until the features for how the context is now are here
+      _ = context.country(.thailand)
+      let overtaken = Task { () -> String? in
+        await context.build()
+        return context.string("who")
+      }
+      await waitUntil { server.requests.count == 2 }
+      XCTAssertEqual(context.readiness, .stalled, mode)
+      XCTAssertEqual(context.string("who"), "userkey=ling", mode)
+      await context.device(.mobile).build()
+      let wanted = "country=thailand,device=mobile,userkey=ling"
+      if context.string("who") != wanted { early.append("\(mode) second") }
+      if await overtaken.value != wanted { early.append("\(mode) overtaken") }
+      XCTAssertEqual(context.readiness, .ready, mode)
+      config.close()
+    }
+    XCTAssertEqual(early, [])
+  }
+
+  /// a source of the application's which never says that it has finished
+  private final class Endless: EdgeService {
+    func poll() async {}
+    func context_change(_ header: String) async { try? await Task.sleep(nanoseconds: 4_000_000_000) }
+    func close() {}
+  }
+
+  func testBuildingHasALimitHoweverTheFeaturesCome() async throws {
+    var wrong: [String] = []
+    for (mode, start) in modes + [("source", { $0.featureSource { _ in Endless() } })] {
+      // long after the limit, though they are still used
+      let server = try TestServer { request, _, exchange in self.slowly(exchange, request, streaming: mode == "streaming", after: 1.5) }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+      try start(config)
+      let context = try XCTUnwrap(config.newContext() as? ServerEvalFeatureContext)
+      context.buildLimit = 0.5
+      let began = Date()
+      await context.user("ling").build()
+      let took = Date().timeIntervalSince(began)
+      if took < 0.4 || took > 1.2 { wrong.append("\(mode) \(took)") }
+      if mode != "source" { await waitUntil { context.string("who") == "userkey=ling" } }
+
+      // and closing ends it before that
+      context.buildLimit = 30
+      let building = Task { await context.country(.thailand).build() }
+      await pause(0.2)
+      let closed = Date()
+      config.close()
+      _ = await building.value
+      if Date().timeIntervalSince(closed) > 1 { wrong.append("\(mode) closed") }
+    }
+    XCTAssertEqual(wrong, [])
+  }
+
+  func testAnActivePollThatFailsEndsTheWaitAndIsTriedAgain() async throws {
+    let server = try TestServer { request, count, exchange in
+      if count < 2 { exchange.respond(503) } else { self.slowly(exchange, request, streaming: false, after: 0) }
+    }
+    let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+    config.useRest(1, requestor: DefaultFeatureRequestor(server.url), active: true)
+    let context = config.newContext().user("ling")
+    let began = Date()
+    await context.build()
+    XCTAssertLessThan(Date().timeIntervalSince(began), 0.8)
+    XCTAssertNil(context.string("who"))
+    await waitUntil { context.string("who") == "userkey=ling" }
+    XCTAssertEqual(context.readiness, .ready)
+    config.close()
+  }
+
+  func testClosingEndsTheWaitForFeatures() async throws {
+    var slow: [String] = []
+    for (mode, start) in modes {
+      let server = try TestServer { request, _, exchange in self.slowly(exchange, request, streaming: mode == "streaming", after: 3) }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+      try start(config)
+      let context = config.newContext().user("ling")
+      let building = Task { await context.build() }
+      await waitUntil { server.requests.count == 1 }
+      let began = Date()
+      config.close()
+      _ = await building.value
+      if Date().timeIntervalSince(began) > 1 { slow.append(mode) }
+    }
+    XCTAssertEqual(slow, [])
+  }
+
+  func testAContextChangeDoesNotWaitForTheOneBeforeIt() async throws {
+    var slow: [String] = []
+    for (mode, start) in modes {
+      let server = try TestServer { request, _, exchange in
+        let user = request.headers["x-featurehub"] ?? ""
+        // the first is answered long after we have moved on
+        DispatchQueue.global().asyncAfter(deadline: .now() + (user == "userkey=ling" ? 2 : 0)) {
+          let state = feature("who", "\"\(user)\"")
+          if mode == "streaming" {
+            exchange.stream()
+            exchange.event("features", "[\(state)]")
+          } else {
+            exchange.respond(200, "[\(environment(state))]")
+          }
+        }
+      }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+      try start(config)
+      let context = config.newContext().user("ling")
+      let first = Task { await context.build() }
+      await waitUntil { server.requests.count == 1 }
+
+      let began = Date()
+      await context.user("orm").build()
+      let took = Date().timeIntervalSince(began)
+      if took > 1 || context.string("who") != "userkey=orm" { slow.append("\(mode) \(took) \(context.string("who") ?? "nil")") }
+      _ = await first.value
+      await pause(2.2) // the first's answer is not for us any more
+      if context.string("who") != "userkey=orm" || server.requests.count != 2 { slow.append("\(mode) later \(server.requests.count)") }
+      config.close()
+    }
+    XCTAssertEqual(slow, [])
+  }
+
+  func testSeveralContextChangesInQuickSuccessionShareARequest() async throws {
+    for (mode, start) in modes {
+      let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: mode == "streaming") }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+      try start(config)
+      let context = try XCTUnwrap(config.newContext() as? ServerEvalFeatureContext)
+      await context.user("kwong").build()
+      for user in ["ling", "orm", "fiona", "chago", "sirilak"] {
+        _ = context.user(user)
+        _ = context.queueContextChange()
+      }
+      await context.build()
+      await pause(0.1)
+      let asked = server.requests.dropFirst().compactMap { $0.headers["x-featurehub"] }
+      XCTAssertEqual(asked.last, "userkey=sirilak", mode)
+      // the first may have been sent before there was another
+      XCTAssertTrue(asked == ["userkey=sirilak"] || asked == ["userkey=ling", "userkey=sirilak"], "\(mode) \(asked)")
+      XCTAssertEqual(config.repository.readiness, .ready, mode)
+      config.close()
+    }
+  }
+
+  func testCallersForOneContextShareItsFailure() async throws {
+    for (mode, start) in modes {
+      let server = try TestServer { _, _, exchange in
+        // long enough for all of them to have asked
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { exchange.respond(503) }
+      }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+      try start(config)
+      let context = config.newContext().user("ling")
+      let began = Date()
+      let waited = await withTaskGroup(of: TimeInterval.self) { group -> [TimeInterval] in
+        for _ in 0..<20 {
+          group.addTask {
+            await context.build()
+            return Date().timeIntervalSince(began)
+          }
+        }
+        return await group.reduce(into: []) { $0.append($1) }
+      }
+      // none came back before the failure, or waited for anything after it
+      XCTAssertGreaterThan(waited.min()!, 0.4, mode)
+      XCTAssertLessThan(waited.max()!, 3, mode)
+      await pause(0.1)
+      XCTAssertEqual(server.requests.count, 1, mode)
+      config.close()
+    }
+  }
+
+  func testNothingConnectsOnceClosed() async throws {
+    var connected: [String] = []
+    for (mode, start) in modes {
+      for key in ["default/uni/ling", "default/uni/ling*orm"] {
+        for started in [true, false] {
+          let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: mode == "streaming") }
+          let config = try EdgeFeatureHubConfig(server.url, [key])
+          try start(config)
+          if started {
+            await config.newContext().user("ling").build()
+            await waitUntil { config.repository.readiness == .ready }
+          }
+          config.close()
+          (config.getEdge() as? UseBasedEdge)?.ensureCacheExpired()
+
+          let context = await config.newContext().user("orm").build()
+          _ = context.string("orm")
+          _ = context.string("tofu")
+          await pause(0.1)
+          if server.requests.count != (started ? 1 : 0) {
+            connected.append("\(mode) \(key) \(started ? "started" : "not started")")
+          }
+        }
+      }
+    }
+    XCTAssertEqual(connected, [])
+  }
+
+  func testAFeatureSourceIsNotUsedOnceClosed() async throws {
+    final class Source: EdgeService {
+      let calls = Recorder<String>()
+      func poll() async { calls.add("poll") }
+      func context_change(_ header: String) async { calls.add(header) }
+      func close() { calls.add("close") }
+    }
+    for key in ["default/uni/ling", "default/uni/ling*orm"] {
+      let source = Source()
+      let config = try EdgeFeatureHubConfig("http://localhost", [key]).featureSource { _ in source }
+      await config.newContext().user("ling").build()
+      await waitUntil { source.calls.values.count == 1 }
+      config.close()
+      config.close()
+      let context = await config.newContext().user("orm").build()
+      _ = context.string("orm")
+      await pause(0.05)
+      XCTAssertEqual(source.calls.values.dropFirst(), ["close"])
+    }
+  }
+
   func testAny4xxIsPermanentAnd5xxIsNot() async throws {
     for (status, requests, readiness) in [(400, 1, Readiness.failed), (401, 1, .failed), (404, 1, .failed), (429, 1, .failed),
                                           (500, 2, .notReady), (503, 2, .notReady)] {

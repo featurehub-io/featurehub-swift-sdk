@@ -148,6 +148,23 @@ final class RepositoryEventTests: XCTestCase {
     }
   }
 
+  func testALockIsAChangeWithoutANewVersion() async {
+    let repo = Repository()
+    let changed = Recorder<Set<String>>()
+    let locks = Recorder<Bool>()
+    repo.updateFeatures([state("orm", "x"), state("ling", "x")])
+    repo.addFeaturesChangedListener(changed.add)
+    repo.feature("orm").addListener { locks.add($0.locked) }
+
+    let locked = [state("orm", "x", locked: true), state("ling", "x", locked: false)]
+    repo.updateFeatures(locked)
+    XCTAssertTrue(repo.feature("orm").locked)
+    await waitUntil { locks.values == [true] }
+    repo.updateFeatures(locked)
+    repo.updateFeature(state("orm", "x"))
+    await waitUntil { changed.values == [["orm"], ["orm"]] && locks.values == [true, false] }
+  }
+
   func testAFeatureMadeAgainReplacesTheOldOne() async {
     func made(_ id: String, _ version: Int64, _ value: AnyCodable) -> FeatureState {
       FeatureState(featureId: id, key: "ling-orm", version: version, type: .string, value: value)
