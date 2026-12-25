@@ -105,7 +105,7 @@ internal struct PartialVersion {
     }
 
     let parts = rest.split(separator: ".", omittingEmptySubsequences: false)
-    guard (1...3).contains(parts.count), parts.count == 3 || (pre == nil && build == nil) else {
+    guard (1...3).contains(parts.count), parts.count == 3 || (pre == nil && (build == nil || !strict)) else {
       return nil
     }
 
@@ -180,9 +180,11 @@ internal struct SemVerRange {
       guard let set = SemVerRange.parseSet(alternative) else {
         return nil
       }
-      sets.append(set)
+      // every version is at least 0.0.0
+      sets.append(set.filter { !($0.op == .greaterOrEqual && $0.version.prerelease.isEmpty && $0.version == SemVer(0, 0, 0)) })
     }
-    self.sets = sets
+    // if one of them is any version then so is the whole range, and that doesn't ask for any pre-release
+    self.sets = sets.contains { $0.isEmpty } ? [[]] : sets
   }
 
   func includes(_ version: SemVer) -> Bool {

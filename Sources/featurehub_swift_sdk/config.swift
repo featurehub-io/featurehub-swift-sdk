@@ -297,7 +297,7 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
         store.close()
       }
     } catch {
-      logger.error("couldn't attach a feature store, carrying on without it: \(error)")
+      logger.error("couldn't attach a feature store, carrying on without it: \(kind(of: error))")
     }
     return self
   }
@@ -339,6 +339,15 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
     get {
       repo
     }
+  }
+
+  internal var closedForGood: Bool {
+    lock.synchronized { _closed }
+  }
+
+  /// the polling that is going on, nil if there isn't any (yet)
+  internal var polling: UseBasedEdge? {
+    lock.synchronized { _edge as? UseBasedEdge }
   }
 
   internal func getEdge() -> EdgeService {
@@ -387,7 +396,11 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
     let ctx = newContext()
 
     Task.detached(operation: { // background this update
-      await ctx.build()
+      if let ctx = ctx as? ServerEvalFeatureContext {
+        _ = await ctx.build(connecting: true)
+      } else {
+        await ctx.build()
+      }
     })
 
     return ctx
@@ -404,7 +417,9 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
         waiter.fire()
       }
     }
+    let asking = askAgainWhileWaiting()
     await waiter.wait(timeoutInSeconds)
+    asking?.cancel()
     listener.cancel()
     return repo.readiness
   }

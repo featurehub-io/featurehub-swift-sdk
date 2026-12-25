@@ -180,10 +180,3 @@ internal final class HTTPClient {
     }
   }
 }
-
-/// the API key lets anyone read the features, so it isn't logged
-internal func withoutKeys(_ text: String, _ apiKeys: [String]) -> String {
-  apiKeys.filter { !$0.isEmpty }.reduce(text) {
-    $0.replacingOccurrences(of: $1, with: "<API key>").replacingOccurrences(of: queryEncode($1), with: "<API key>")
-  }
-}

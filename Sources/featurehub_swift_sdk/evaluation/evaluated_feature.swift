@@ -67,15 +67,59 @@ internal extension Repository {
     repo.featureStates
   }
 
-  /// starts getting features, and if they are evaluated by the server, for this context. There is something to
-  /// wait for if a request is needed, but it can take as long as the server does.
+  /// Starts getting features, and if they are evaluated by the server, for this context. There is something to
+  /// wait for if a request is needed, but it can take as long as the server does. It throws if it is another user's
+  /// context, which changes nothing.
   @discardableResult
-  func changeContext(_ attributes: EvaluationAttributes) -> Task<Void, Never>? {
+  func changeContext(_ attributes: EvaluationAttributes) throws -> Task<Void, Never>? {
     guard let context = newContext() as? ServerEvalFeatureContext else {
       return nil
     }
-    context.replaceAttributes(attributes.text)
-    return context.queueContextChange()
+    return try context.queueContextChange(to: attributes.text)
+  }
+
+  /// Whether this is the context of someone other than the one user this config is for. One whose features are
+  /// evaluated here can have any number.
+  func isAnotherUser(_ attributes: EvaluationAttributes) -> Bool {
+    !clientEval && (newContext() as? ServerEvalFeatureContext)?.isAnotherUser(attributes.text) == true
+  }
+
+  /// throws if it is another user's context
+  func checkUser(_ attributes: EvaluationAttributes) throws {
+    if isAnotherUser(attributes) {
+      throw AnotherUserError()
+    }
+  }
+
+  /// it has been closed, so there will be no more features
+  var isClosed: Bool {
+    closedForGood
+  }
+
+  /// The last request for features failed, and as they are only polled for once nothing will ask again
+  var hasGivenUp: Bool {
+    polling?.hasGivenUp ?? false
+  }
+
+  /// called each time `hasGivenUp` becomes true
+  func onGivenUp(_ listener: @escaping () -> Void) {
+    polling?.onGivenUp = listener
+  }
+
+  /// Asks for the features again each time that is due, until it is cancelled. When polling passively only using a
+  /// feature does so, and something that is waiting for them may be all there is.
+  func askAgainWhileWaiting() -> Task<Void, Never>? {
+    guard let polling = polling else {
+      return nil
+    }
+    return Task {
+      while !Task.isCancelled, let wait = polling.timeUntilAskingAgain {
+        try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+        if !Task.isCancelled {
+          await polling.pollIfStarted()
+        }
+      }
+    }
   }
 
   /// the x-featurehub header (which can be empty) of the context the features are for, nil if there are none.

@@ -25,9 +25,9 @@ internal struct LenientFeatureState: Decodable {
         feature = state
         return
       }
-      logger.warning("ignoring feature \(state.key), it has no version or type")
+      logger.warning("ignoring feature \(loggable(state.key)), it has no version or type")
     } catch {
-      logger.warning("ignoring an invalid feature: \(error)")
+      logger.warning("ignoring an invalid feature: \(kind(of: error))")
     }
     feature = nil
   }

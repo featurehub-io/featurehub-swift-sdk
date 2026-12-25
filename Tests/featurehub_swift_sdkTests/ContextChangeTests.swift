@@ -212,21 +212,21 @@ final class ContextLabelTests: XCTestCase {
     func close() {}
   }
 
-  func testFeaturesThatArriveAsTheContextChangesAreTheOldContexts() async {
+  func testFeaturesThatArriveAsTheContextChangesAreTheOldContexts() async throws {
     let repo = Repository()
     func who(_ plan: String) -> FeatureState { FeatureState(featureId: "1", key: "who", version: 1, type: .string, value: .init(plan)) }
     let edge = LastMoment(repo)
     let context = ServerEvalFeatureContext(repo, edge)
     context.user("ling").attribute("plan", "always-wonder")
-    _ = context.queueContextChange()
+    _ = try context.queueContextChange()
     repo.updateFeatures([who("always-wonder")])
     context.user("ling").attribute("plan", "keep-silent")
-    _ = context.queueContextChange()
+    _ = try context.queueContextChange()
     XCTAssertEqual(context.held("who", repo).header, "plan=always-wonder,userkey=ling")
 
     edge.onQueued = { repo.updateFeatures([who("keep-silent")]) }
     context.user("ling").attribute("plan", "char-siu")
-    _ = context.queueContextChange()
+    _ = try context.queueContextChange()
     let held = context.held("who", repo)
     XCTAssertEqual(held.state?.value, "keep-silent")
     XCTAssertEqual(held.header, "plan=keep-silent,userkey=ling")

@@ -355,6 +355,51 @@
       ],
       "supplied": "192.168.0.0/24",
       "result": true
+    },
+    {
+      "type": "SEMANTIC_VERSION",
+      "conditional": "INCLUDES",
+      "values": [
+        "^1.2+build"
+      ],
+      "supplied": "1.3.0",
+      "result": true
+    },
+    {
+      "type": "SEMANTIC_VERSION",
+      "conditional": "INCLUDES",
+      "values": [
+        "^1.2+build"
+      ],
+      "supplied": "2.0.0",
+      "result": false
+    },
+    {
+      "type": "SEMANTIC_VERSION",
+      "conditional": "INCLUDES",
+      "values": [
+        "* || >=1.2.3-beta"
+      ],
+      "supplied": "1.2.3-beta",
+      "result": false
+    },
+    {
+      "type": "SEMANTIC_VERSION",
+      "conditional": "INCLUDES",
+      "values": [
+        ">=0.0.0 || >=1.2.3-beta"
+      ],
+      "supplied": "1.2.3-beta",
+      "result": false
+    },
+    {
+      "type": "SEMANTIC_VERSION",
+      "conditional": "INCLUDES",
+      "values": [
+        ">=1.2.3-beta || ^3.0.0"
+      ],
+      "supplied": "1.2.3-beta",
+      "result": true
     }
   ],
   "utc": [
@@ -1003,6 +1048,64 @@
       "supplied": "🍍",
       "result": false,
       "shows": "in a class each unit is its own member"
+    },
+    {
+      "pattern": "^(?<a>x)\\k<a>$",
+      "supplied": "xx",
+      "result": true,
+      "shows": "with a named group, \\k<a> is a back reference to it"
+    },
+    {
+      "pattern": "^\\x$",
+      "supplied": "x",
+      "result": true,
+      "shows": "\\x without two hex digits is the letter x"
+    },
+    {
+      "pattern": "^\\x4$",
+      "supplied": "x4",
+      "result": true,
+      "shows": "one digit is not enough"
+    },
+    {
+      "pattern": "^\\x41$",
+      "supplied": "A",
+      "result": true,
+      "shows": "with two it is the character"
+    },
+    {
+      "pattern": "^\\u$",
+      "supplied": "u",
+      "result": true,
+      "shows": "\\u without four hex digits is the letter u"
+    },
+    {
+      "pattern": "^\\u12$",
+      "supplied": "u12",
+      "result": true
+    },
+    {
+      "pattern": "^\\u{2}$",
+      "supplied": "uu",
+      "result": true,
+      "shows": "and {2} after it is a repeat, not a code point"
+    },
+    {
+      "pattern": "^[\\u{2}]$",
+      "supplied": "2",
+      "result": true,
+      "shows": "in a character class it is the letters: u, {, 2 and }"
+    },
+    {
+      "pattern": "^\\\\u{2}$",
+      "supplied": "\\uu",
+      "result": true,
+      "shows": "after an escaped backslash, u is only a letter"
+    },
+    {
+      "pattern": "^\\u0041$",
+      "supplied": "A",
+      "result": true
     }
   ],
   "dates": {

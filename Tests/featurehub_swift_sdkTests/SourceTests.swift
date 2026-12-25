@@ -55,9 +55,9 @@ final class SourceTests: XCTestCase {
     }
     let config = try EdgeFeatureHubConfig(featuresUrl: server.url + "/api?app=web&country=old").headers(["x-shop": "omu"])
     let ctx = config.newContext()
-    await ctx.attributes("tags", ["a", "b,c"]).user("ling orm").country(.thailand).build()
+    await ctx.attributes("tags", ["a", "b,c"]).user("ling").attribute("plan", "kwong pastry").country(.thailand).build()
     XCTAssertEqual(ctx.string("who"), "0")
-    XCTAssertEqual(server.requests[0].target, "/api?app=web&country=thailand&tags=a&tags=b%2Cc&userkey=ling%20orm")
+    XCTAssertEqual(server.requests[0].target, "/api?app=web&country=thailand&plan=kwong%20pastry&tags=a&tags=b%2Cc&userkey=ling")
     XCTAssertEqual(server.requests[0].headers["x-shop"], "omu")
     XCTAssertNil(server.requests[0].headers["x-featurehub"])
 
@@ -236,7 +236,7 @@ final class SourceTests: XCTestCase {
     for number in 0..<1000 {
       let header = "plan=always-wonder\(number),userkey=ling"
       context.user("ling").attribute("plan", "always-wonder\(number)")
-      _ = context.queueContextChange()
+      _ = try context.queueContextChange()
       let end = Date() + 5
       var held = context.held("who", config.repo)
       while held.header != header && Date() < end {

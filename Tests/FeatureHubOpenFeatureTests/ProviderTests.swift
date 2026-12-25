@@ -610,6 +610,159 @@ final class ProviderTests: XCTestCase {
 
   // MARK: tracking
 
+  // MARK: one user
+
+  func testAnotherUserIsRefused() async throws {
+    for (owner, other) in [(on("always-wonder"), user("orm")), (on("always-wonder"), ImmutableContext()), (ImmutableContext(), user("ling"))] {
+      let (provider, _, source, events) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
+      await provider.initialize(initialContext: owner).value
+      let sent = source.contexts
+      assertThrows(.invalidContext) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: other) }
+      await provider.onContextSet(oldContext: owner, newContext: other).value
+      assertThrows(.invalidContext) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: other) }
+      await provider.onContextSet(oldContext: other, newContext: owner).value
+      XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: owner).value, sent[0])
+      XCTAssertEqual(source.contexts, sent)
+      await expect(events, ["ready", "error invalidContext", "contextChanged"])
+    }
+  }
+
+  func testAnotherUserWhileStartingIsRefused() async throws {
+    let (provider, _, source, events) = try setUp("omu/ling")
+    let starting = provider.initialize(initialContext: on("always-wonder"))
+    await provider.onContextSet(oldContext: nil, newContext: user("orm")).value
+    await starting.value
+    source.send(made("who", "ling"))
+    await expect(events, ["error invalidContext"])
+    assertThrows(.invalidContext) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("orm")) }
+    await provider.onContextSet(oldContext: nil, newContext: on("always-wonder")).value
+    await expect(events, ["error invalidContext", "ready"])
+  }
+
+  func testAClientEvaluatedKeyIsForAnyNumberOfUsers() async throws {
+    let provider = try await started([made("orm", "kornaphat")])
+    for key in ["ling", "orm"] {
+      await provider.onContextSet(oldContext: nil, newContext: user(key)).value
+      XCTAssertEqual(try provider.getStringEvaluation(key: "orm", defaultValue: "", context: user(key)).value, "kornaphat")
+    }
+  }
+
+  // MARK: requests that fail
+
+  /// gives an answer for each request, after a moment
+  private final class Answers: FeatureRequestor {
+    private let lock = NSLock()
+    private var _headers: [String?] = []
+    private let answer: (Int, String?) -> String?
+    init(_ answer: @escaping (Int, String?) -> String?) { self.answer = answer }
+    var headers: [String?] { lock.synchronized { _headers } }
+    func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>? {
+      let count: Int = lock.synchronized {
+        _headers.append(header)
+        return _headers.count - 1
+      }
+      try? await Task.sleep(nanoseconds: 100_000_000)
+      return answer(count, header).map {
+        Response(statusCode: 200, header: [:], body: [FeatureEnvironmentCollection(id: UUID(), features: [made("who", $0)])], bodyData: nil)
+      }
+    }
+  }
+
+  private func polling(_ key: String, _ interval: Int, active: Bool, wait: TimeInterval = 5, _ answer: @escaping (Int, String?) -> String?)
+      throws -> (FeatureHubProvider, Answers, Events) {
+    let config = try EdgeFeatureHubConfig("http://localhost", [key])
+    let answers = Answers(answer)
+    config.useRest(interval, requestor: answers, active: active)
+    let provider = FeatureHubProvider(config, waitForReady: wait)
+    let events = Events()
+    provider.observe().sink { events.add($0) }.store(in: &subscriptions)
+    return (provider, answers, events)
+  }
+
+  func testWithAnIntervalOfZeroAFailedStartIsNotWaitedFor() async throws {
+    for key in ["omu/ling", "omu/ling*orm"] {
+      for active in [false, true] {
+        let (provider, answers, events) = try polling(key, 0, active: active) { _, _ in nil }
+        let began = Date()
+        await provider.initialize(initialContext: on("always-wonder")).value
+        XCTAssertLessThan(Date().timeIntervalSince(began), 2, "\(key) \(active)")
+        assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")) }
+        XCTAssertEqual(answers.headers.count, 1)
+        await expect(events, ["error general"])
+      }
+    }
+  }
+
+  func testWithAnIntervalOfZeroAFailedChangeIsNotWaitedFor() async throws {
+    for active in [false, true] {
+      let (provider, answers, events) = try polling("omu/ling", 0, active: active) { count, header in count == 1 ? nil : header }
+      func who(_ plan: String) throws -> String {
+        try provider.getStringEvaluation(key: "who", defaultValue: "", context: on(plan)).value
+      }
+      await provider.initialize(initialContext: on("always-wonder")).value
+      XCTAssertEqual(try who("always-wonder"), "plan=always-wonder,userkey=ling")
+      let began = Date()
+      let first = provider.onContextSet(oldContext: nil, newContext: on("keep-silent"))
+      // the same again waits for the request there is
+      await provider.onContextSet(oldContext: nil, newContext: on("keep-silent")).value
+      await first.value
+      XCTAssertLessThan(Date().timeIntervalSince(began), 2)
+      XCTAssertEqual(answers.headers.count, 2)
+      assertThrows(.providerNotReady) { try who("keep-silent") }
+      assertThrows(.providerNotReady) { try who("keep-silent") }
+      // and then is another try
+      await provider.onContextSet(oldContext: nil, newContext: on("keep-silent")).value
+      XCTAssertEqual(try who("keep-silent"), "plan=keep-silent,userkey=ling")
+      XCTAssertEqual(answers.headers.count, 3)
+      XCTAssertEqual(events.values.last, "contextChanged")
+    }
+  }
+
+  func testWaitingAsksAgainAfterAnInterval() async throws {
+    let (provider, answers, _) = try polling("omu/ling", 1, active: false) { count, header in count % 2 == 0 ? nil : header }
+    for plan in ["always-wonder", "keep-silent"] {
+      let (before, began) = (answers.headers.count, Date())
+      if plan == "always-wonder" {
+        await provider.initialize(initialContext: on(plan)).value
+      } else {
+        await provider.onContextSet(oldContext: nil, newContext: on(plan)).value
+      }
+      XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on(plan)).value, "plan=\(plan),userkey=ling")
+      XCTAssertGreaterThan(Date().timeIntervalSince(began), 1)
+      XCTAssertEqual(answers.headers.count - before, 2)
+    }
+    // shutting down ends the wait
+    let began = Date()
+    let change = provider.onContextSet(oldContext: nil, newContext: on("tofu"))
+    _ = provider.shutdown()
+    await change.value
+    XCTAssertLessThan(Date().timeIntervalSince(began), 0.5)
+  }
+
+  func testTheFirstRequestHasTheContext() async throws {
+    for interval in [0, 60] {
+      for active in [false, true] {
+        let (provider, answers, _) = try polling("omu/ling", interval, active: active) { _, header in header }
+        assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")) }
+        let starting = provider.initialize(initialContext: on("always-wonder"))
+        assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")) }
+        await starting.value
+        XCTAssertEqual(answers.headers, ["plan=always-wonder,userkey=ling"], "\(interval) \(active)")
+      }
+    }
+  }
+
+  func testStartingAgainAfterShuttingDownSaysWhatToDo() async throws {
+    let (provider, _, _, events) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
+    await provider.initialize(initialContext: on("always-wonder")).value
+    await provider.shutdown().value
+    await provider.initialize(initialContext: on("always-wonder")).value
+    XCTAssertThrowsError(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder"))) {
+      XCTAssertTrue("\($0)".contains("Create a new FeatureHubProvider"), "\($0)")
+    }
+    await expect(events, ["ready", "error providerFatal"])
+  }
+
   func testTrackingIsUsage() async throws {
     let (provider, config, source, _) = try setUp("omu/ling*orm")
     let plugin = Plugin()

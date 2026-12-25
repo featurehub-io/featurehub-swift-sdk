@@ -53,7 +53,7 @@ internal final class DefaultFeatureRequestor: FeatureRequestor {
       let environments = status == 200 || status == 236 ? try decodeEnvironments(reply.body) : []
       return Response(response: reply.response, body: environments, bodyData: reply.body)
     } catch {
-      logger.warning("couldn't get features from FeatureHub, it will be asked again later: \(withoutKeys(error.localizedDescription, apiKeys))")
+      logger.warning("couldn't get features from FeatureHub, it will be asked again later: \(kind(of: error))")
       return nil
     }
   }
@@ -75,7 +75,8 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
   // across an await.
   private let lock = NSRecursiveLock()
   let _repo: InternalFeatureRepository
-  let _config: FeatureHubConfig
+  // not the config itself, which holds us
+  private let _apiKeys: [String]
   let _requestor: FeatureRequestor
   private let _active: Bool
   // what we were configured with, and what the server has asked for instead
@@ -102,11 +103,14 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
   // the request that currently owns _callActive
   private var _requestCount: Int = 0
   private var _activeRequest: Int?
+  // the only request there will be for the context has failed, and who to tell of that
+  private var _givenUp = false
+  private var _onGivenUp: (() -> Void)?
 
   public init(_ repo: InternalFeatureRepository, _ config: FeatureHubConfig, _ timeoutInSeconds: Int?,
               requestor: FeatureRequestor? = nil, active: Bool = false) {
     _repo = repo
-    _config = config
+    _apiKeys = config.apiKeys
     _active = active
     _configuredTimeout = Double(timeoutInSeconds ?? 300)
     _timeoutInSeconds = _configuredTimeout
@@ -154,6 +158,35 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
     }
   }
 
+  internal var hasGivenUp: Bool {
+    lock.synchronized { _givenUp }
+  }
+
+  internal var onGivenUp: (() -> Void)? {
+    get { lock.synchronized { _onGivenUp } }
+    set { lock.synchronized { _onGivenUp = newValue } }
+  }
+
+  /// how many seconds until a poll makes a request, nil if one never will or they are made without being asked for
+  internal var timeUntilAskingAgain: TimeInterval? {
+    lock.synchronized {
+      if _active || _stopped || _closed || _timeoutInSeconds <= 0 {
+        return nil
+      }
+      if _callActive || !_initialized || _pendingContextChanges > 0 {
+        return 0.25 // see how that went
+      }
+      return max(_cacheTimeout.timeIntervalSinceNow, 0) + 0.05
+    }
+  }
+
+  /// the first request is for whatever starts us, as it knows the context
+  internal func pollIfStarted() async {
+    if lock.synchronized({ _initialized }) {
+      await poll()
+    }
+  }
+
   private struct PollRequest {
     let id: Int
     let generation: Int
@@ -167,6 +200,7 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
   private func claimRequest() -> PollRequest {
     _initialized = true
     _callActive = true
+    _givenUp = false
     _requestCount += 1
     _activeRequest = _requestCount
 
@@ -207,18 +241,18 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
   }
 
   private func perform(_ request: PollRequest) async {
-    logger.trace("Starting REST request for \(_config.baseUrl) - contextSha is \(request.contextSha), etag \(String(describing: request.etag))")
+    logger.trace("asking for the features")
 
     let response: Response<[FeatureEnvironmentCollection]>?
     if let requestor = _requestor as? ContextFeatureRequestor {
-      response = await requestor.getFeatureStates(apiKeys: _config.apiKeys, contextSha: request.contextSha,
+      response = await requestor.getFeatureStates(apiKeys: _apiKeys, contextSha: request.contextSha,
         etag: request.etag, header: request.header, attributes: request.attributes)
     } else {
-      response = await _requestor.getFeatureStates(apiKeys: _config.apiKeys, contextSha: request.contextSha,
+      response = await _requestor.getFeatureStates(apiKeys: _apiKeys, contextSha: request.contextSha,
         etag: request.etag, header: request.header)
     }
 
-    lock.synchronized {
+    let onGivenUp: (() -> Void)? = lock.synchronized {
       defer {
         // a context change may have handed _callActive to a newer request, in which case it isn't ours to release
         if _activeRequest == request.id {
@@ -236,18 +270,22 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
       // the request made for the new one will bring the right ones
       if request.generation != _contextGeneration {
         logger.trace("context changed during REST request, ignoring result")
-        return
+        return nil
       }
 
-      if let response = response {
-        process(response)
+      if let response = response, process(response) {
+        return nil
       }
+      _givenUp = _timeoutInSeconds == 0 && !_stopped
+      return _givenUp ? _onGivenUp : nil
     }
+    onGivenUp?()
   }
 
   func contextChangeQueued() {
     lock.synchronized {
       _pendingContextChanges += 1
+      _givenUp = false
       // anything in flight is now for a context on its way out, so don't hold up the new one waiting for it
       _contextGeneration += 1
       _contextWaiter?.fire()
@@ -256,8 +294,9 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
   }
 
   // callers must hold the lock. The repository has its own lock and never calls back into the
-  // edge, so telling it under ours keeps it in order with context changes
-  private func process(_ response: Response<[FeatureEnvironmentCollection]>) {
+  // edge, so telling it under ours keeps it in order with context changes. Returns false if it failed, and may not
+  // if it is asked again.
+  private func process(_ response: Response<[FeatureEnvironmentCollection]>) -> Bool {
     logger.trace("REST status is \(response.statusCode)")
 
     switch response.statusCode {
@@ -285,7 +324,9 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
       _repo.notify(status: SSEResultState.failure)
     default:
       logger.warning("the request for features failed with \(response.statusCode), it will be made again later")
+      return false
     }
+    return true
   }
 
   // header names are case insensitive, and HTTPURLResponse hands them back as e.g. "Etag"

@@ -128,7 +128,7 @@ final class StrategyConformanceTests: XCTestCase {
 
   func testRegexVectors() throws {
     let vectors: SpecVectors = try load("spec_vectors")
-    XCTAssertEqual(vectors.regex.count, 39)
+    XCTAssertEqual(vectors.regex.count, 49)
     for v in vectors.regex {
       XCTAssertEqual(JavaScriptRegex.search(v.pattern, in: v.supplied), v.result, v.pattern)
     }

@@ -8308,21 +8308,6 @@ import Foundation
     
     
     
-     override func queueContextChange() -> Task<Void, Never>? {
-        
-    return cuckoo_manager.call(
-    """
-    queueContextChange() -> Task<Void, Never>?
-    """,
-            parameters: (),
-            escapingParameters: (),
-            superclassCall:
-                
-                super.queueContextChange()
-                ,
-            defaultCall: __defaultImplStub!.queueContextChange())
-        
-    }
     
     
     
@@ -9377,9 +9362,6 @@ import Foundation
     
     
     
-     override func queueContextChange() -> Task<Void, Never>?  {
-        return DefaultValueRegistry.defaultValue(for: (Task<Void, Never>?).self)
-    }
     
     
     

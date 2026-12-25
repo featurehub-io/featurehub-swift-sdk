@@ -206,40 +206,73 @@ final class PollingTests: XCTestCase {
   func testConnectingWhileTheContextChangesAsksOnceForEachContext() async throws {
     for (mode, start) in modes where mode != "streaming" {
       let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: false) }
-      // until either has been first, or it wasn't a race
-      var tries = 0
-      while tries < 200 || (tries < 5000 && [0, tries].contains(server.requests.count - tries)) {
-        let number = tries
-        tries += 1
+      var expected: [String?] = []
+      func connect(_ order: (ServerEvalFeatureContext, EdgeService) async throws -> Void) async throws {
         let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
         try start(config)
-        let context = config.newContext()
-        let edge = config.getEdge()
-        // each starts at a slightly different time, so that either can be first
-        await withTaskGroup(of: Void.self) { group in
-          group.addTask {
-            usleep(UInt32.random(in: 0...60))
-            await context.user("ling\(number)").build()
-          }
-          for _ in 0..<4 {
-            group.addTask {
-              usleep(UInt32.random(in: 0...200))
-              await edge.poll()
-            }
-          }
-        }
+        let context = try XCTUnwrap(config.newContext() as? ServerEvalFeatureContext)
+        context.user("ling")
+        try await order(context, config.getEdge())
+        await pause(0.1)
         config.close()
       }
+
+      // the poll is first, and has no context
+      try await connect { context, edge in
+        await edge.poll()
+        await context.build()
+      }
+      expected += [nil, "userkey=ling"]
+      XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, expected, mode)
+
+      // the change is on its way to the edge when it polls
+      try await connect { context, edge in
+        let polling = try XCTUnwrap(edge as? UseBasedEdge)
+        polling.contextChangeQueued()
+        await polling.poll()
+        await polling.context_change("userkey=ling")
+      }
+      expected += ["userkey=ling"]
+      XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, expected, mode)
+
+      // the change is first
+      try await connect { context, edge in
+        await context.build()
+        await edge.poll()
+      }
+      expected += ["userkey=ling"]
+      XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, expected, mode)
+
+      // and at whatever moment it is
+      let before = server.requests.count
+      for _ in 0..<200 {
+        try await connectAtOnce(server, start)
+      }
       await pause(0.1)
-      // one with no context may come first
-      let asked = Dictionary(grouping: server.requests.compactMap { $0.headers["x-featurehub"] }) { $0 }
-      XCTAssertEqual(asked.count, tries, mode)
-      XCTAssertEqual(asked.filter { $0.value.count > 1 }.count, 0, mode)
-      // or it wasn't a race
-      let without = server.requests.count - tries
-      XCTAssertGreaterThan(without, 0, mode)
-      XCTAssertLessThan(without, tries, mode)
+      XCTAssertEqual(server.requests.dropFirst(before).filter { $0.headers["x-featurehub"] != nil }.count, 200, mode)
+      XCTAssertLessThanOrEqual(server.requests.count - before, 400, mode)
     }
+  }
+
+  // each starts at a slightly different time, so that either can be first
+  private func connectAtOnce(_ server: TestServer, _ start: (EdgeFeatureHubConfig) throws -> Void) async throws {
+    let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+    try start(config)
+    let context = config.newContext()
+    let edge = config.getEdge()
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask {
+        usleep(UInt32.random(in: 0...60))
+        await context.user("ling").build()
+      }
+      for _ in 0..<4 {
+        group.addTask {
+          usleep(UInt32.random(in: 0...200))
+          await edge.poll()
+        }
+      }
+    }
+    config.close()
   }
 
   /// answers after a while, though a stream is open from the start
@@ -681,5 +714,138 @@ final class PollingTests: XCTestCase {
     XCTAssertEqual(ctx.string("orm"), "2")
     XCTAssertEqual(ctx.readiness, .ready)
     XCTAssertEqual(server.requests.count, 3)
+  }
+
+  // MARK: when there is nobody to ask again
+
+  func testAConfigThatIsDroppedStopsPolling() async throws {
+    let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: false) }
+    weak var edge: UseBasedEdge?
+    weak var dropped: EdgeFeatureHubConfig?
+    try await {
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"]).activePolling(5)
+      await config.newContext().user("ling").build()
+      (edge, dropped) = (config.getEdge() as? UseBasedEdge, config)
+      XCTAssertNotNil(edge)
+    }()
+    await waitUntil { edge == nil && dropped == nil }
+  }
+
+  func testAStaleAnswerThatCantBeReadIsAskedForAgain() async throws {
+    let server = try TestServer { _, count, exchange in
+      exchange.respond(236, count == 0 ? "<html/>" : "[\(environment(feature("orm", "\"sirilak\"")))]")
+    }
+    let (repo, edge) = try edge(server)
+    await edge.poll()
+    XCTAssertFalse(repo.environmentStale)
+    XCTAssertEqual(repo.readiness, .notReady)
+    edge.ensureCacheExpired()
+    await edge.poll()
+    XCTAssertTrue(repo.environmentStale)
+    XCTAssertEqual(repo.feature("orm").string, "sirilak")
+    edge.ensureCacheExpired()
+    await edge.poll()
+    XCTAssertEqual(server.requests.count, 2)
+  }
+
+  func testAFailureWaitsForTheIntervalFeatureHubAskedFor() async throws {
+    let server = try TestServer { _, count, exchange in
+      count == 0 ? exchange.respond(200, "[\(environment(feature("orm", "\"sirilak\""), pollInterval: "600"))]") : exchange.respond(503)
+    }
+    let (_, edge) = try edge(server, interval: 5)
+    await edge.poll()
+    edge.ensureCacheExpired()
+    await edge.poll()
+    XCTAssertEqual(server.requests.count, 2)
+    XCTAssertEqual(try XCTUnwrap(edge.timeUntilAskingAgain), 600, accuracy: 5)
+  }
+
+  func testWaitingForReadinessAsksAgain() async throws {
+    let server = try TestServer { _, count, exchange in count == 0 ? exchange.respond(503) : self.answer(exchange, streaming: false) }
+    let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+    config.useRest(1, requestor: DefaultFeatureRequestor(server.url))
+    await config.newContext().user("ling").build()
+    XCTAssertEqual(config.repository.readiness, .notReady)
+    let readiness = await config.waitForReadiness(timeoutInSeconds: 5)
+    XCTAssertEqual(readiness, .ready)
+    guard server.requests.count == 2 else {
+      return XCTFail("asked \(server.requests.count) times")
+    }
+    XCTAssertGreaterThan(server.requests[1].at.timeIntervalSince(server.requests[0].at), 0.9)
+    config.close()
+  }
+
+  // MARK: one user
+
+  func testAnotherUserIsRefused() async throws {
+    for (mode, start) in modes {
+      for (owner, others) in [("ling", ["orm", "Ling", "", nil]), (nil, ["ling"])] as [(String?, [String?])] {
+        let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: mode == "streaming") }
+        let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+        try start(config)
+        let context = config.newContext()
+        if let owner = owner { context.user(owner) }
+        await context.build()
+        for other in others {
+          context.clear().attribute("plan", "tofu")
+          if let other = other { context.user(other) }
+          await context.build()
+          XCTAssertEqual(server.requests.count, 1, "\(mode) \(other ?? "none")")
+          XCTAssertEqual(context.readiness, .ready, mode)
+          XCTAssertEqual(context.string("orm"), "sirilak", mode)
+          XCTAssertEqual(context.attr("userkey"), owner.map { [$0] }, mode)
+          XCTAssertNil(context.attr("plan"), mode)
+        }
+        // no key and an empty one are the same user, and the rest of what they are may change
+        if owner == nil { context.user("") }
+        await context.attribute("plan", "tofu").build()
+        XCTAssertEqual(server.requests.count, 2, mode)
+        XCTAssertEqual(context.readiness, .ready, mode)
+        config.close()
+      }
+    }
+    let message = AnotherUserError().localizedDescription
+    XCTAssertTrue(message.contains("Close this one and create a new one"))
+
+    // they look the same, but FeatureHub would not say they are
+    let context = ServerEvalFeatureContext(Repository(), ClosedForTest())
+    _ = try context.user("caf\u{e9}").queue()
+    XCTAssertThrowsError(try context.user("cafe\u{301}").queue())
+  }
+
+  private final class ClosedForTest: EdgeService {
+    func poll() async {}
+    func context_change(_ newHeader: String) async {}
+    func close() {}
+  }
+
+  /// it connects in the background, maybe before the application has said who the user is
+  func testStartingDoesntDecideWhoTheUserIs() async throws {
+    let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: false) }
+    let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+    let context = config.start()
+    await waitUntil { context.readiness == .ready }
+    await context.user("ling").build()
+    XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, [nil, "userkey=ling"])
+    await context.user("orm").build()
+    XCTAssertEqual(server.requests.count, 2)
+    config.close()
+  }
+
+  func testAClientEvaluatedKeyIsForAnyNumberOfUsers() async throws {
+    let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: false) }
+    let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling*orm"])
+    let context = config.newContext()
+    for user in ["ling", "orm"] {
+      await context.user(user).build()
+      XCTAssertEqual(context.attr("userkey"), [user])
+    }
+    config.close()
+  }
+}
+
+private extension ClientContext {
+  func queue() throws -> Task<Void, Never>? {
+    try (self as? ServerEvalFeatureContext)?.queueContextChange()
   }
 }

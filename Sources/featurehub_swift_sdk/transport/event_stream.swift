@@ -157,7 +157,7 @@ internal final class EventStreamConnection: NSObject, URLSessionDataDelegate {
     // a login page from a wifi hotspot, for example
     if let type = http?.value(forHTTPHeaderField: "Content-Type"), !type.lowercased().hasPrefix("text/event-stream") {
       completionHandler(.cancel)
-      return end(.dropped("the response was \(type) and not an event stream"))
+      return end(.dropped("the response was not an event stream"))
     }
     completionHandler(.allow)
   }
@@ -169,6 +169,6 @@ internal final class EventStreamConnection: NSObject, URLSessionDataDelegate {
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-    end(.dropped(error?.localizedDescription ?? "the stream ended"))
+    end(.dropped(error.map { kind(of: $0) } ?? "the stream ended"))
   }
 }

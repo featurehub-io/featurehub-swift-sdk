@@ -38,6 +38,8 @@ final class ContextConcurrencyTests: QuickSpec {
       it("survives attributes being set while it is being built, and sends the latest context last") {
         let edge = RecordingEdge()
         let ctx = ServerEvalFeatureContext(Repository(), edge)
+        // or the first build could be of an anonymous user
+        await ctx.user("ling").build()
 
         await withTaskGroup(of: Void.self) { group in
           for worker in 0..<8 {

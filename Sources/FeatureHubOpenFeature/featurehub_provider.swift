@@ -10,16 +10,19 @@ import OpenFeature
 /// await OpenFeatureAPI.shared.setProviderAndWait(provider: FeatureHubProvider(config), initialContext: context)
 /// ```
 ///
-/// When the provider is shut down it closes the config, so use a new config for another provider. With a server
-/// evaluated key FeatureHub is only asked for one context's features at a time, and the provider sets which, so
-/// don't also change a context from the same config.
+/// When the provider is shut down it closes the config, so use a new config for another provider.
+///
+/// A server evaluated key is for one user, whose targeting key has to be in the initial context: without one they are
+/// anonymous. Their other attributes can change, but a context for another user, which signing in or out gives, is an
+/// error. Give OpenFeature a new provider, with a new config, for them. The provider sets the context, so don't also
+/// change it from the same config.
 public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
   private struct Metadata: ProviderMetadata {
     let name: String? = "FeatureHub"
   }
 
   private enum Phase {
-    case idle, starting, timedOut, running, fatal
+    case idle, starting, timedOut, running, fatal, closed
   }
 
   // a context whose features we don't have yet
@@ -51,6 +54,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
   private var previousUntil = DispatchTime.now()
   // the application's context is one we can't send. Until it gives us another nothing is news to it.
   private var rejected = false
+  private static let closedMessage = "The provider has been shut down. Create a new FeatureHubProvider, with a new config, to start again."
   // so that what is left of an earlier initialisation or context change can tell that it is
   private var lastId = 0
   private var waiters: [OneShot] = []
@@ -95,9 +99,17 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     toldStale = false
     rejected = false
 
+    if config.isClosed {
+      phase = .closed
+      tracker.send(.error(ProviderEventDetails(message: FeatureHubProvider.closedMessage, errorCode: .providerFatal)))
+      return done()
+    }
+
     let attributes: EvaluationAttributes
     do {
-      attributes = try EvaluationAttributes(openFeature: initialContext)
+      let given = try EvaluationAttributes(openFeature: initialContext)
+      try config.checkUser(given)
+      attributes = given
     } catch where sendsContext {
       // there is nothing to ask for until there is a context we can send
       header = nil
@@ -111,7 +123,8 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     header = attributes.header ?? ""
     _ = timeLeft(unchanged: false)
     // not waited for, as it takes as long as the server does
-    config.changeContext(attributes)
+    _ = try? config.changeContext(attributes)
+    listenForGivingUp()
     return waitToStart(id)
   }
 
@@ -139,18 +152,36 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     }
   }
 
+  // callers must hold the lock. The request for the context failed and nothing will make another, so there is
+  // nothing to wait for. Asking for the context again does make one.
+  private func giveUp() {
+    let now = DispatchTime.now()
+    (waitUntil, previousUntil) = (now, now)
+    if phase == .starting {
+      phase = .timedOut
+      tracker.send(.error(ProviderEventDetails(
+        message: "FeatureHub could not be asked for the features, and with an interval of 0 won't be again", errorCode: .general)))
+    } else if let waiting = change, !waiting.late {
+      change?.late = true
+      tracker.send(.contextChanged(nil))
+    }
+    finishWaiting()
+  }
+
   public func onContextSet(oldContext: EvaluationContext?, newContext: EvaluationContext) -> Future<Void, Never> {
     lock.lock()
     defer { lock.unlock() }
 
     // otherwise there is nothing to fetch, each flag is evaluated for the context it is given
-    guard sendsContext, phase != .idle, phase != .fatal else {
+    guard sendsContext, ![.idle, .fatal, .closed].contains(phase) else {
       return done()
     }
 
     let attributes: EvaluationAttributes
     do {
-      attributes = try EvaluationAttributes(openFeature: newContext)
+      let given = try EvaluationAttributes(openFeature: newContext)
+      try config.checkUser(given)
+      attributes = given
     } catch {
       reject(error)
       return done()
@@ -171,7 +202,8 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
 
     header = newHeader
     let left = timeLeft(unchanged: unchanged)
-    config.changeContext(attributes)
+    _ = try? config.changeContext(attributes)
+    listenForGivingUp()
     guard phase == .running else {
       // it hasn't started yet, and this is now what it is starting with
       guard wasRejected else {
@@ -221,7 +253,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     Future { $0(.success(())) }
   }
 
-  // callers must hold the lock. The context is one we can't send, so there is no longer one on its way
+  // callers must hold the lock. The context is one we can't send, or is another user's, so there is no longer one on its way
   private func reject(_ error: Error) {
     lastId += 1
     rejected = true
@@ -240,7 +272,9 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     return Future { promise in
       Task { [self] in
         self.settle() // they may be here already
+        let asking = self.config.askAgainWhileWaiting()
         await waiter.wait(seconds)
+        asking?.cancel()
         self.settle()
         self.locked {
           self.waiters.removeAll { $0 === waiter }
@@ -282,6 +316,11 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     }
   }
 
+  // once there is something that could
+  private func listenForGivingUp() {
+    config.onGivenUp { [weak self] in self?.settle() }
+  }
+
   // there will be no more features
   private var stopped: Bool {
     config.connectionFailed || config.environmentStale
@@ -295,7 +334,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
 
     let readiness = config.repository.readiness
     switch phase {
-    case .idle, .fatal:
+    case .idle, .fatal, .closed:
       return
     case .starting, .timedOut:
       if readiness == .failed {
@@ -306,6 +345,9 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
       }
       // stopping with the first features still leaves us with them
       guard !rejected, readiness == .ready || (stopped && readiness == .stalled) else {
+        if !rejected && config.hasGivenUp {
+          giveUp()
+        }
         return
       }
       phase = .running
@@ -317,6 +359,9 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     case .running:
       if let waiting = change {
         guard readiness == .ready || stopped else {
+          if config.hasGivenUp {
+            giveUp()
+          }
           return
         }
         change = nil
@@ -424,11 +469,15 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     lock.unlock()
     switch phase {
     case .idle: throw OpenFeatureError.providerNotReadyError
+    case .closed: throw OpenFeatureError.providerFatalError(message: FeatureHubProvider.closedMessage)
     case .timedOut where rejected:
       // there is nothing to ask for until there is a context we can send
-      let valid = (try? EvaluationAttributes(openFeature: context)) != nil
+      let valid = (try? EvaluationAttributes(openFeature: context)).map { !config.isAnotherUser($0) } ?? false
       throw valid ? OpenFeatureError.providerNotReadyError : OpenFeatureError.invalidContextError
     case .starting, .timedOut:
+      if let attributes = try? EvaluationAttributes(openFeature: context), config.isAnotherUser(attributes) {
+        throw OpenFeatureError.invalidContextError
+      }
       // the first request may have failed, and with passive polling this is all that makes another
       config.refreshIfStale()
       throw OpenFeatureError.providerNotReadyError
@@ -436,7 +485,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     case .running: break
     }
 
-    guard let attributes = try? EvaluationAttributes(openFeature: context) else {
+    guard let attributes = try? EvaluationAttributes(openFeature: context), !config.isAnotherUser(attributes) else {
       throw OpenFeatureError.invalidContextError
     }
     config.refreshIfStale()

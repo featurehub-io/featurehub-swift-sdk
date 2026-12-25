@@ -40,6 +40,15 @@ internal class ClientEvalFeatureContext: BaseClientContext, InternalContext {
   }
 }
 
+/// The features are asked for with a context, and only ever for one user
+internal struct AnotherUserError: Error, LocalizedError {
+  var errorDescription: String? {
+    "This is for one user only, as the features are evaluated for the context that is sent, and the context is now "
+      + "another user's (signing in and signing out count). Close this one and create a new one for the other user. "
+      + "Set the user key before the context is first built, or the provider is given."
+  }
+}
+
 internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
   // build() can be called from several tasks at once (start() kicks one off in the background),
   // so the header we last sent and the queue of context changes are guarded
@@ -53,6 +62,11 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
   private var changesFinished = 0
   /// how many seconds build() waits for the features, however they come
   internal var buildLimit: TimeInterval = 30
+  // Who this is for, which is decided once. No key is an anonymous user.
+  private var userKey: String?
+  private var userDecided = false
+  // what to go back to when a change isn't allowed
+  private var acceptedAttributes: [String: [String]] = [:]
   // the context the features were for when it last changed
   private var heldHeader: String?
   let edge: EdgeService
@@ -83,8 +97,22 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
 
   @discardableResult
   override func build() async -> ClientContext {
+    await build(connecting: false)
+  }
+
+  /// - Parameter connecting: this is only to connect, which `start()` does in the background. The application may not
+  ///   have said who the user is by then, so not knowing doesn't make them anonymous.
+  internal func build(connecting: Bool) async -> ClientContext {
+    let queued: Task<Void, Never>?
+    do {
+      queued = try queueContextChange(connecting: connecting)
+    } catch {
+      logger.error("the context hasn't been changed. \(error.localizedDescription)")
+      return self
+    }
+
     // wait for this context to reach the edge, even if an earlier build queued it
-    if let change = queueContextChange() {
+    if let change = queued {
       let finished = OneShot()
       Task {
         var waitingFor: Task<Void, Never>? = change
@@ -102,24 +130,54 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
     return self
   }
 
+  private static func user(_ attributes: [String: [String]]) -> String {
+    (attributes[ContextKeys.userKey.rawValue] ?? []).joined(separator: ",")
+  }
+
+  /// whether these are the attributes of someone other than the user this is for
+  internal func isAnotherUser(_ attributes: [String: [String]]) -> Bool {
+    buildLock.synchronized { isNotOurs(attributes) }
+  }
+
+  // callers must hold the lock. Strings that look the same are equal, but they are different user keys.
+  private func isNotOurs(_ attributes: [String: [String]]) -> Bool {
+    userDecided && !ServerEvalFeatureContext.user(attributes).utf8.elementsEqual((userKey ?? "").utf8)
+  }
+
   // works out the header for the attributes as they are now and, if it has changed, queues it to
-  // be sent to the edge after any earlier change. Returns the change to wait for.
-  internal func queueContextChange() -> Task<Void, Never>? {
+  // be sent to the edge after any earlier change. Returns the change to wait for. It throws, and the context is what
+  // it was, if they are another user's.
+  internal func queueContextChange(connecting: Bool = false, to replacement: [String: [String]]? = nil) throws -> Task<Void, Never>? {
     buildLock.lock()
     defer { buildLock.unlock() }
 
-    let attrs = attributes
+    let attrs = replacement ?? attributes
+    if isNotOurs(attrs) {
+      if replacement == nil {
+        replaceAttributes(acceptedAttributes)
+      }
+      throw AnotherUserError()
+    }
+    if !userDecided {
+      let user = ServerEvalFeatureContext.user(attrs)
+      userDecided = !connecting || !user.isEmpty
+      userKey = user
+    }
+    acceptedAttributes = attrs
+    if replacement != nil {
+      replaceAttributes(attrs)
+    }
     let newHeader = EvaluationAttributes.header(attrs) ?? ""
 
     if (newHeader == oldHeader) && (oldHeader != nil) {
       // unchanged, but it may not have its features yet, and until it does we still have the old ones
-      if changesFinished < changesQueued || internalRepo.readiness == .ready {
+      if changesFinished < changesQueued || internalRepo.readiness == .ready || featuresAreCurrent {
         return lastContextChange
       }
       // its request failed, and we have been asked again
     }
 
-    logger.trace("server eval context, header changed to \(newHeader)")
+    logger.trace("the context has changed")
     // tell the edge first, so no more responses for the old context can arrive. The last may just have done.
     (edge as? ContextChangeAware)?.contextChangeQueued()
     let hadFeatures = featuresAreCurrent

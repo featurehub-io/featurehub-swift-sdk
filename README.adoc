@@ -42,10 +42,12 @@ like. The strategies, and whatever is in them, can be seen by anybody with the a
 ====
 A server evaluated key is for one user, one config (or OpenFeature provider) and one context. Never, ever more.
 
-The SDK holds one context's features at a time, so if you break this rule and switch to another user, you get the
-previous user's values until the new user's arrive, and for as long as the request for them fails. A server that handles
-many users needs a client evaluated key. When somebody else signs in to your app, close the config (or provider) and make
-a new one.
+The first context you build says who the user is, so set the user key before that: without one the user is anonymous. A
+context with another user key is refused, and signing in and signing out both count. `build()` then logs an error, asks for
+nothing, and puts the context back to what it was. When somebody else signs in to your app, close the config (or provider)
+and make a new one. A server that handles many users needs a client evaluated key.
+
+`start()` only connects, in the background, so you can still say who the user is after it.
 
 Changing your one user's own attributes on that context is fine. `build()` waits for their new values, for up to 30
 seconds. Until they arrive, or if the request fails, you get the previous values and `context.readiness`
@@ -218,11 +220,14 @@ knows, and anything else is a custom attribute. An attribute can't be an object.
 * The variant is the id of the rollout strategy that decided the value, and the flag metadata has the feature's version,
 type and properties.
 * A feature with no value gives you your default, with the reason `DISABLED`.
-* A server evaluated key is <<keys,only ever for one user>>. When their attributes change, their features have to be
+* A server evaluated key is <<keys,only ever for one user>>, so give OpenFeature their context, with its targeting key,
+before the provider or along with it. A context for another user puts the provider in error, and every flag is
+`INVALID_CONTEXT` until it has the user's own again. Give OpenFeature a new provider, with a new config, for them. When their attributes change, their features have to be
 fetched. Wait for that with `setEvaluationContextAndWait`. Until they arrive you get their previous values with the reason `STALE`, and after
 10 seconds (`waitForReady`) your defaults.
 * `client.track` gives the event to the config's usage plugins.
-* The provider closes the config when it is shut down, so make a new one if you need to start again.
+* The provider closes the config when it is shut down, so make a new provider, with a new config, if you need to start
+again. The old one only gives errors.
 
 == Linux
 

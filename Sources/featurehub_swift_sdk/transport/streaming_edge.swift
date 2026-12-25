@@ -74,7 +74,8 @@ internal final class StreamingEdge: EdgeService, ContextChangeAware, @unchecked 
   private var saidBye = false
   private var resetDue = false
   // there was a change we couldn't read. If we said we had the events since then FeatureHub would never send
-  // it again, so until we have all of the features we don't.
+  // it again, so until we have all of the features we don't. Nor do we after the context changes, as what arrives
+  // before all of its features isn't used.
   private var missedChange = false
   private var waiters: [Int: CheckedContinuation<Void, Never>] = [:]
   private var nextWaiter = 0
@@ -102,7 +103,8 @@ internal final class StreamingEdge: EdgeService, ContextChangeAware, @unchecked 
   /// connects, if it hasn't already
   func poll() async {
     queue.async {
-      if !self.started {
+      // a change of context connects, and this would be without it
+      if !self.started && self.pendingContextChanges == 0 {
         self.connect()
       }
     }
@@ -129,7 +131,7 @@ internal final class StreamingEdge: EdgeService, ContextChangeAware, @unchecked 
         self.header = newHeader.isEmpty ? nil : newHeader
         // this says which features we have, and we don't have any for the new context
         self.parser = EventStreamParser()
-        self.missedChange = false
+        self.missedChange = true
         self.failures = 0
         self.resumeWaiters()
         self.wait(continuation)
@@ -274,7 +276,7 @@ internal final class StreamingEdge: EdgeService, ContextChangeAware, @unchecked 
         missedChange = false
         resumeWaiters()
       } catch {
-        logger.warning("ignoring features from FeatureHub that aren't a list: \(error)")
+        logger.warning("ignoring features from FeatureHub that aren't a list: \(kind(of: error))")
         missedChange = true
       }
     case .feature:
@@ -327,7 +329,7 @@ internal final class StreamingEdge: EdgeService, ContextChangeAware, @unchecked 
       opened = false
       description = "FeatureHub answered with \(status)"
     case .dropped(let text):
-      description = withoutKeys(text, [apiKey])
+      description = text
     }
 
     let lasted = elapsed >= shortConnection

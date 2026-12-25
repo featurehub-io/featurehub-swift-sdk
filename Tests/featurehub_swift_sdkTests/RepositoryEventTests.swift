@@ -297,12 +297,172 @@ final class RepositoryEventTests: XCTestCase {
     let repo = Repository()
     repo.updateFeatures([made("1", "pastry", "mango")])
     repo.updateFeature(made("1", "char-siu", "durian", 2))
-    // nor does a full set, and the feature is in it so isn't removed
+    // nor does a store's full set, and the feature is in it so isn't removed
     for whole in [false, true] {
       let late = made("1", "pastry", "mango")
-      whole ? repo.updateFeatures([late]) : repo.updateFeature(late)
+      whole ? repo.receive(features: [late], source: "omu-co") : repo.updateFeature(late)
       XCTAssertFalse(repo.feature("pastry").exists, "\(whole)")
       XCTAssertEqual(repo.feature("char-siu").string, "durian", "\(whole)")
+    }
+    // with the same key FeatureHub's full set is no different
+    repo.updateFeatures([made("1", "char-siu", "mango")])
+    XCTAssertEqual(repo.feature("char-siu").string, "durian")
+    // but it says which key the feature has
+    repo.updateFeatures([made("1", "pastry", "mango")])
+    XCTAssertEqual(repo.feature("pastry").string, "mango")
+    XCTAssertFalse(repo.feature("char-siu").exists)
+  }
+
+  /// what each key has, whatever order the set is in
+  private func results(_ held: [FeatureState], _ set: [FeatureState], source: String, _ keys: [String]) -> Set<[String?]> {
+    Set([set, set.reversed()].map { set in
+      let repo = Repository()
+      repo.receive(features: held, source: "omu-co")
+      repo.receive(features: set, source: source)
+      return keys.map { repo.feature($0).string }
+    })
+  }
+
+  func testTheOrderOfASetMakesNoDifference() {
+    let held = [made("1", "ling", "a", 3), made("2", "orm", "b", 3)]
+    let keys = ["ling", "orm", "chago"]
+    for source in [FeatureSource.featureHub, "omu-co"] {
+      XCTAssertEqual(results(held, [made("1", "orm", "a", 3), made("2", "ling", "b", 3)], source: source, keys), [["b", "a", nil]], source)
+      XCTAssertEqual(results(held, [made("1", "orm", "a", 3), made("2", "chago", "b", 3)], source: source, keys), [[nil, "a", "b"]], source)
+      // one made again with a key that another gave up
+      XCTAssertEqual(results(held, [made("1", "chago", "a", 3), made("3", "ling", "c", 1), made("2", "orm", "b", 3)], source: source, keys),
+        [["c", "b", "a"]], source)
+    }
+    // FeatureHub's set says where each is now, but a store's may be from before
+    let older = [made("1", "orm", "a2", 2), made("2", "ling", "b2", 2)]
+    XCTAssertEqual(results(held, older, source: FeatureSource.featureHub, keys), [["b2", "a2", nil]])
+    XCTAssertEqual(results(held, older, source: "omu-co", keys), [["a", "b", nil]])
+    // the second keeps its key, so the first can only take it if it is newer
+    XCTAssertEqual(results(held, [made("1", "orm", "a2", 3), made("2", "ling", "b2", 2)], source: "omu-co", keys), [[nil, "a2", nil]])
+    XCTAssertEqual(results([held[0], made("2", "orm", "b", 5)], [made("1", "orm", "a2", 4), made("2", "chago", "b2", 4)], source: "omu-co", keys),
+      [["a", "b", nil]])
+  }
+
+  func testAStoresOldCopyDoesntUndoARename() async {
+    for whole in [true, false] {
+      func store(_ repo: Repository, _ features: FeatureState...) {
+        whole ? repo.receive(features: features, source: "omu-co") : features.forEach { repo.receive(feature: $0, source: "omu-co") }
+      }
+      let repo = Repository()
+      store(repo, made("1", "pastry", "mango"))
+      repo.updateFeatures([made("1", "char-siu", "durian")])
+      XCTAssertEqual(repo.feature("char-siu").string, "durian")
+      let changes = Recorder<Set<String>>()
+      repo.addFeaturesChangedListener(changes.add)
+
+      store(repo, made("1", "pastry", "mango"))
+      XCTAssertEqual(repo.feature("char-siu").string, "durian", "\(whole)")
+      XCTAssertFalse(repo.feature("pastry").exists, "\(whole)")
+      store(repo, FeatureState(featureId: "1", key: "char-siu", version: 1, type: .number, value: 5))
+      XCTAssertEqual(repo.feature("char-siu").string, "durian", "\(whole)")
+      // a newer one is news
+      store(repo, made("1", "juad", "tofu", 2))
+      XCTAssertEqual(repo.feature("juad").string, "tofu", "\(whole)")
+      XCTAssertFalse(repo.feature("char-siu").exists, "\(whole)")
+      await waitUntil { !changes.values.isEmpty }
+      XCTAssertEqual(changes.values, [["char-siu", "juad"]], "\(whole)")
+    }
+  }
+
+  func testARenamedFeatureKeepsItsKeyFromOneTheStoreStillHas() {
+    for version in [Int64(1), 5] {
+      for reversed in [false, true] {
+        let repo = Repository()
+        repo.updateFeatures([made("1", "char-siu", "durian")])
+        let set = [made("1", "pastry", "mango"), made("2", "char-siu", "tofu", version)]
+        repo.receive(features: reversed ? set.reversed() : set, source: "omu-co")
+        XCTAssertEqual(repo.feature("char-siu").string, "durian", "\(version) \(reversed)")
+        XCTAssertFalse(repo.feature("pastry").exists, "\(version) \(reversed)")
+      }
+    }
+  }
+
+  // MARK: the user's context changing
+
+  /// holding what the user had before their plan changed
+  private func changed(_ held: FeatureState...) -> Repository {
+    let repo = Repository()
+    repo.contextChanging()
+    repo.updateFeatures(held)
+    repo.contextChanging()
+    return repo
+  }
+
+  func testTheFirstSetForAContextReplacesEverything() {
+    for source in [FeatureSource.featureHub, "omu-co"] {
+      let repo = changed(made("1", "pastry", "mango", 5), made("2", "chago", "fiona", 5))
+      repo.receive(features: [made("1", "pastry", "durian", 4)], source: source)
+      XCTAssertEqual(repo.feature("pastry").string, "durian", source)
+      XCTAssertFalse(repo.feature("chago").exists, source)
+      XCTAssertEqual(repo.readiness, .ready, source)
+      // only the first
+      repo.receive(features: [made("1", "pastry", "tofu", 3)], source: source)
+      XCTAssertEqual(repo.feature("pastry").string, "durian", source)
+    }
+    // what FeatureHub said of the context before says nothing about this one
+    let repo = changed(made("1", "char-siu", "durian"))
+    repo.receive(features: [made("1", "pastry", "mango")], source: "omu-co")
+    XCTAssertEqual(repo.feature("pastry").string, "mango")
+    XCTAssertFalse(repo.feature("char-siu").exists)
+  }
+
+  func testASingleUpdateBeforeTheContextsFeaturesChangesNothing() async {
+    for source in [FeatureSource.featureHub, "omu-co"] {
+      let repo = changed(made("1", "pastry", "mango"))
+      let (changes, raw) = (Recorder<Set<String>>(), Recorder<RawFeatureUpdate>())
+      repo.addFeaturesChangedListener(changes.add)
+      repo.addRawFeatureUpdateListener(raw.add)
+      repo.receive(feature: made("1", "pastry", "durian", 9), source: source)
+      repo.receive(feature: made("2", "chago", "fiona"), source: source)
+      repo.receive(deleted: made("1", "pastry", "mango"), source: source)
+      await waitUntil { raw.values.count == 3 } // a store may want them
+      XCTAssertEqual(repo.feature("pastry").string, "mango", source)
+      XCTAssertFalse(repo.feature("chago").exists, source)
+      XCTAssertEqual(repo.readiness, .stalled, source)
+      XCTAssertEqual(changes.values, [], source)
+
+      repo.updateFeatures([made("1", "pastry", "tofu")])
+      repo.receive(feature: made("1", "pastry", "durian", 9), source: source)
+      XCTAssertEqual(repo.feature("pastry").string, "durian", source)
+    }
+    let empty = changed()
+    empty.updateFeature(made("1", "pastry", "mango"))
+    XCTAssertFalse(empty.feature("pastry").exists)
+    // before there have been any features there is nothing to mix it with
+    let new = Repository()
+    new.contextChanging()
+    new.contextChanging()
+    new.updateFeature(made("1", "pastry", "mango"))
+    XCTAssertTrue(new.feature("pastry").exists)
+  }
+
+  func testAListenerThatChangesTheContextWaitsForItsOwnFeatures() async {
+    for onReadiness in [true, false] {
+      let repo = Repository()
+      repo.contextChanging()
+      let told = OneShot()
+      let once = NSLock()
+      var listeners: [FeatureHubListener] = []
+      let change = {
+        if once.try() {
+          repo.contextChanging()
+          told.fire()
+        }
+      }
+      listeners.append(onReadiness ? repo.addReadinessListener { if $0 == .ready { change() } } : repo.feature("pastry").addListener { _ in change() })
+      repo.updateFeatures([made("1", "pastry", "mango", 5), made("2", "chago", "fiona", 5)])
+      await told.wait(5)
+      XCTAssertEqual(repo.readiness, .stalled, "\(onReadiness)")
+      XCTAssertFalse(repo.featuresAreForContext, "\(onReadiness)")
+      repo.updateFeatures([made("1", "pastry", "durian")])
+      XCTAssertEqual(repo.readiness, .ready, "\(onReadiness)")
+      XCTAssertEqual(repo.feature("pastry").string, "durian", "\(onReadiness)")
+      XCTAssertFalse(repo.feature("chago").exists, "\(onReadiness)")
     }
   }
 

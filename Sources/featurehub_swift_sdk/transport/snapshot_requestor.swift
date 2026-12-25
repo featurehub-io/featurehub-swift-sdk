@@ -35,7 +35,7 @@ internal final class SnapshotRequestor: ContextFeatureRequestor {
 
       if let invalid = features.first(where: { !$0.isValid }) {
         throw DecodingError.dataCorrupted(DecodingError.Context(codingPath: decoder.codingPath,
-          debugDescription: "feature \(invalid.key) has no version or type"))
+          debugDescription: "feature \(loggable(invalid.key)) has no version or type"))
       }
     }
   }
@@ -82,7 +82,7 @@ internal final class SnapshotRequestor: ContextFeatureRequestor {
       }
       logger.warning("the features server answered with \(status), it will be asked again later")
     } catch {
-      logger.warning("couldn't get features from the features server, it will be asked again later: \(error.localizedDescription)")
+      logger.warning("couldn't get features from the features server, it will be asked again later: \(kind(of: error))")
     }
     return nil
   }

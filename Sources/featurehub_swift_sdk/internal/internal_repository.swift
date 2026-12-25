@@ -66,6 +66,9 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
   private var _environmentStale = false
   // whether the features are the ones for the context as it is now
   private var _forContext = false
+  // the context has changed, and there hasn't been a full set of its features yet
+  private var _newContext = false
+  // FeatureHub, not only a store, has given us a full set of features for the context
   private var _hadHubFeatures = false
   private var _contexts = 0
 
@@ -98,7 +101,7 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
         return existing
       }
 
-      logger.trace("feature \(key) doesnt exist, creating")
+      logger.trace("feature \(loggable(key)) doesnt exist, creating")
       let f = FeatureStateHolder(key: key, repo: self, events: events)
       features[key] = f
 
@@ -170,6 +173,8 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
         return
       }
       _forContext = false
+      _newContext = true
+      _hadHubFeatures = false
       if _ready == .ready {
         setReadiness(.stalled)
       }
@@ -258,28 +263,22 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
   }
 
   func receive(features: [FeatureState], source: String) {
-    logger.trace("received features \(features)")
+    logger.trace("received \(features.count) features")
     let valid = features.filter { $0.isValid }
 
     lock.synchronized {
       rawListeners.send(.features(valid, source: source))
 
-      // a store's features may be out of date, but these are how things are now
-      let current = source == FeatureSource.featureHub
-      let all = current ? newestOfEachKey(valid) : valid
-      var changed = removeFeatures(except: all)
-      let ids = Set(all.map { $0.id })
-      for feature in all {
-        changed.formUnion(update(feature, current: current, among: ids))
-      }
-      changed.formUnion(removeReplaced(by: all))
+      let hub = source == FeatureSource.featureHub
+      let changed = apply(plan(features: valid, hub: hub))
       if !changed.isEmpty {
         changeListeners.send(changed)
       }
 
       _hadInitialFeatures = true
-      _hadHubFeatures = _hadHubFeatures || current
+      _hadHubFeatures = _hadHubFeatures || hub
       _forContext = true
+      _newContext = false
       if _ready != .failed {
         // once the connection has gone nothing will keep these up to date
         setReadiness(_connectionFailed || _environmentStale ? .stalled : .ready)
@@ -289,13 +288,16 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
 
   func receive(feature: FeatureState, source: String) {
     guard feature.isValid else {
-      logger.warning("ignoring feature \(feature.key), it has no version or type")
+      logger.warning("ignoring feature \(loggable(feature.key)), it has no version or type")
       return
     }
 
     lock.synchronized {
       rawListeners.send(.feature(feature, source: source))
-      let changed = update(feature, current: false)
+      if ignoresSingleUpdates {
+        return
+      }
+      let changed = outOfDate(feature, hub: source == FeatureSource.featureHub) ? [] : apply(plan(feature: feature))
       if !changed.isEmpty {
         changeListeners.send(changed)
       }
@@ -305,6 +307,9 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
   func receive(deleted feature: FeatureState, source: String) {
     lock.synchronized {
       rawListeners.send(.deleted(feature, source: source))
+      if ignoresSingleUpdates {
+        return
+      }
       if let holder = holder(of: feature), holder.internalState != nil {
         let key = holder.key
         clear(holder)
@@ -341,40 +346,157 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
     return features[feature.key]
   }
 
-  // several environments can each have a feature with the same key, and if we used them all each would
-  // replace the other every time we polled
-  private func newestOfEachKey(_ features: [FeatureState]) -> [FeatureState] {
-    var newest: [String: FeatureState] = [:]
-    for feature in features where (newest[feature.key]?.version ?? -1) <= (feature.version ?? 0) {
-      newest[feature.key] = feature
-    }
-    return Array(newest.values)
+  // callers must hold the lock. The features held are the previous context's until all of the new one's arrive,
+  // and one of the new ones among them would be a mixture that is right for neither.
+  private var ignoresSingleUpdates: Bool {
+    _newContext && _hadInitialFeatures
   }
 
-  // callers must hold the lock. Returns the keys that changed. A feature with the same key as another but a
-  // different id is a new one, made after the other was deleted, and its version starts again. Only a
-  // current set of all of the features shows which of the two it is that still exists.
-  private func update(_ state: FeatureState, current: Bool, among set: Set<UUID> = []) -> Set<String> {
-    let holder = ids[state.id] ?? feat(state.key)
-    let oldKey = holder.key
-    let renamed = oldKey != state.key
-    // another feature that has the key this one is renamed to. If it is in the same set it is dealt with itself.
-    var replaced: FeatureStateHolder?
+  // callers must hold the lock. A feature can be renamed, or change its type, without having a new version. Once
+  // FeatureHub has told us how things are, a store that says otherwise has yet to hear.
+  private func outOfDate(_ feature: FeatureState, hub: Bool) -> Bool {
+    guard !hub, _hadHubFeatures, let held = ids[feature.id]?.internalState else {
+      return false
+    }
+    return held.version == feature.version && (held.key != feature.key || held.type != feature.type)
+  }
 
-    if let held = holder.internalState {
-      let (heldVersion, newVersion) = (held.version ?? -1, state.version ?? 0)
-      if heldVersion > newVersion && !(current && held.id != state.id) {
-        return []
+  // several environments can each have a feature with the same key, and if we used them all each would
+  // replace the other every time we polled. A store has only one environment, and adds what is new to the end.
+  private func oneOfEachKey(_ features: [FeatureState], hub: Bool) -> [FeatureState] {
+    var chosen: [String: Int] = [:]
+    for (index, feature) in features.enumerated() {
+      if !hub || chosen[feature.key].map({ (features[$0].version ?? -1) <= (feature.version ?? 0) }) ?? true {
+        chosen[feature.key] = index
       }
-      if renamed, let other = features[state.key], other !== holder, let taken = other.internalState, !set.contains(taken.id) {
-        if !current && (taken.version ?? -1) > newVersion {
-          return []
+    }
+    // and a feature only has one key
+    let byId = Dictionary(chosen.values.map { (features[$0].id, $0) }) { max($0, $1) }
+    return byId.values.sorted().map { features[$0] }
+  }
+
+  /// What is to be done with some features, decided before any of it is, as what happens to one can depend on
+  /// where the others go
+  private struct Plan {
+    var updates: [FeatureState]
+    var removals: [FeatureStateHolder] = []
+  }
+
+  // callers must hold the lock
+  private func plan(feature: FeatureState) -> Plan {
+    let held = ids[feature.id]?.internalState
+    return Plan(updates: (held?.version ?? -1) > (feature.version ?? 0) ? [] : withoutTakenKeys([feature]))
+  }
+
+  // callers must hold the lock. These are all of the features there are.
+  private func plan(features: [FeatureState], hub: Bool) -> Plan {
+    let all = oneOfEachKey(features, hub: hub)
+    // FeatureHub's set is how things are now, and the first for a new context has nothing to be compared with
+    let trusted = hub || _newContext
+
+    let late = features.filter { outOfDate($0, hub: hub) }
+    let lateIds = Set(late.map { $0.id })
+    // a feature that keeps the key it was renamed to does so whatever else the store has there
+    let keptKeys = Set(late.compactMap { feature in ids[feature.id]?.key == feature.key ? nil : ids[feature.id]?.key })
+
+    var updates = all.filter { feature in
+      if lateIds.contains(feature.id) || keptKeys.contains(feature.key) {
+        return false
+      }
+      guard let held = ids[feature.id]?.internalState, !_newContext else {
+        return true
+      }
+      return (held.version ?? -1) <= (feature.version ?? 0) || (hub && held.key != feature.key)
+    }
+    if !trusted {
+      updates = withoutTakenKeys(updates)
+    }
+
+    let setIds = Set(all.map { $0.id }).union(lateIds)
+    // another feature with the same key may be taking its place, or have been refused it
+    let setKeys = Set(all.map { $0.key })
+    let removals = ids.filter { !setIds.contains($0.key) && !setKeys.contains($0.value.key) }.map { $0.value }
+    return Plan(updates: updates, removals: removals)
+  }
+
+  // callers must hold the lock. A feature with the same key as another but a different id was made after the other
+  // was deleted, or renamed to its key. Only FeatureHub's set shows which of them it is that still exists, so
+  // otherwise it is the one with the higher version. A key that is given up by one of these is free, but one
+  // that is refused its new key keeps its old one, which another of them may have wanted.
+  private func withoutTakenKeys(_ features: [FeatureState]) -> [FeatureState] {
+    var accepted = features
+    while true {
+      let moving = Set(accepted.filter { feature in ids[feature.id].map { $0.key != feature.key } ?? false }.map { $0.id })
+      let allowed = accepted.filter { feature in
+        guard let other = self.features[feature.key]?.internalState, other.id != feature.id, !moving.contains(other.id) else {
+          return true
         }
-        replaced = other
+        return (other.version ?? -1) <= (feature.version ?? 0)
       }
-      // a server evaluated feature can change its value without changing its version, one that is renamed keeps its
-      // version, and one from a store may not be quite the same as FeatureHub's
-      if !renamed && heldVersion == newVersion && held.value == state.value && held.v == state.v && (held.l ?? false) == (state.l ?? false)
+      if allowed.count == accepted.count {
+        return accepted
+      }
+      accepted = allowed
+    }
+  }
+
+  // callers must hold the lock. Returns the keys that changed. The holders of features that have gone are kept,
+  // as the application may still have them and the features may come back.
+  private func apply(_ plan: Plan) -> Set<String> {
+    var changed: Set<String> = []
+    for holder in plan.removals {
+      changed.insert(holder.key)
+      clear(holder)
+    }
+
+    // the renamed ones first, so that the keys they give up are free
+    let renamed = plan.updates.filter { feature in ids[feature.id].map { $0.key != feature.key } ?? false }
+    let renamedIds = Set(renamed.map { $0.id })
+    for feature in renamed {
+      changed.formUnion(rename(feature, others: renamedIds))
+    }
+    for feature in plan.updates where !renamedIds.contains(feature.id) {
+      changed.formUnion(update(feature))
+    }
+    return changed
+  }
+
+  // callers must hold the lock
+  private func rename(_ state: FeatureState, others: Set<UUID>) -> Set<String> {
+    guard let holder = ids[state.id] else {
+      return []
+    }
+    let oldKey = holder.key
+    let current = features[state.key]
+
+    // another feature may have taken the old key since
+    if features[oldKey] === holder {
+      features.removeValue(forKey: oldKey)
+    }
+    features[state.key] = holder
+
+    if let current = current, current !== holder {
+      if current.internalState == nil {
+        // the application may have asked for the new key before there was a feature with it
+        holder.addFollower(current)
+      } else if let id = current.internalState?.id, !others.contains(id) {
+        // it is replaced, unless it is renamed too and is about to be dealt with itself
+        holder.setFeatureState(state)
+        clear(current)
+        return [oldKey, state.key]
+      }
+    }
+    holder.setFeatureState(state)
+    return [oldKey, state.key]
+  }
+
+  // callers must hold the lock. One that is new, or has the key it had before
+  private func update(_ state: FeatureState) -> Set<String> {
+    let holder = feat(state.key)
+    if let held = holder.internalState {
+      // a server evaluated feature can change its value without changing its version, and one from a store may not
+      // be quite the same as FeatureHub's
+      if held.version == state.version && held.value == state.value && held.v == state.v && (held.l ?? false) == (state.l ?? false)
           && held.featureId == state.featureId && held.type == state.type && (held.strategies ?? []) == (state.strategies ?? []) {
         return []
       }
@@ -384,50 +506,8 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
     }
 
     ids[state.id] = holder // so we can find it again if its key is renamed
-
-    // if the key has changed, deal with it
-    if renamed {
-      // another feature may have taken the old key since
-      if features[oldKey] === holder {
-        features.removeValue(forKey: oldKey)
-      }
-      // the application may have asked for the new key before there was a feature with it
-      if let placeholder = features[state.key], placeholder !== holder, placeholder.internalState == nil {
-        holder.addFollower(placeholder)
-      }
-      features[state.key] = holder
-    }
-
     holder.setFeatureState(state)
-    if let replaced = replaced {
-      clear(replaced)
-    }
-    return [oldKey, state.key]
-  }
-
-  // callers must hold the lock. The holders are kept, as the application may still have them
-  // and the features may come back
-  private func removeFeatures(except keep: [FeatureState]) -> Set<String> {
-    let keepIds = Set(keep.map { $0.id })
-    // one with the same key may be taking its place, which update decides
-    let keepKeys = Set(keep.map { $0.key })
-    var removed: Set<String> = []
-    for (id, holder) in ids where !keepIds.contains(id) && !keepKeys.contains(holder.key) && holder.internalState != nil {
-      removed.insert(holder.key)
-      clear(holder)
-    }
-    return removed
-  }
-
-  // callers must hold the lock. Once the others are updated, those whose keys were taken by a renamed feature
-  private func removeReplaced(by keep: [FeatureState]) -> Set<String> {
-    let keepIds = Set(keep.map { $0.id })
-    var removed: Set<String> = []
-    for (id, holder) in ids where !keepIds.contains(id) && features[holder.key] !== holder {
-      removed.insert(holder.key)
-      clear(holder)
-    }
-    return removed
+    return [state.key]
   }
 
   // used to expose the external API

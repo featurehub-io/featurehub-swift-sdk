@@ -181,6 +181,46 @@ final class StreamingTests: XCTestCase {
     }
   }
 
+  /// what arrives before all of the new context's features isn't used, so we can't say that we have it
+  func testNothingIsSaidToBeReceivedBeforeAContextsFeatures() async throws {
+    for (name, data) in [("feature", feature("orm", "2", version: 2, type: "NUMBER")), ("delete_feature", feature("orm", "1", type: "NUMBER")), ("ack", "{}")] {
+      let server = try TestServer { request, count, exchange in
+        exchange.stream()
+        if count == 1 {
+          exchange.event(name, data, id: "early")
+          DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { exchange.close() }
+        } else {
+          exchange.event("features", "[\(feature("orm", "1", type: "NUMBER"))]", id: "all")
+        }
+      }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"]).streaming(reconnectPolicy: ReconnectPolicy(networkErrorDelay: 0.1))
+      let context = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+      _ = context.attribute("plan", "keep-silent")
+      let changing = Task { await context.build() }
+      await waitUntil { server.requests.count == 3 && context.readiness == .ready }
+      _ = await changing.value
+      XCTAssertEqual(server.requests.map { $0.headers["last-event-id"] }, [nil, nil, nil], name)
+      XCTAssertEqual(context.number("orm"), 1, name)
+      config.close()
+    }
+  }
+
+  /// it would be without the context, which is about to connect with it
+  func testUsingAFeatureWhileTheContextIsOnItsWayDoesntConnect() async throws {
+    let server = try TestServer { _, _, exchange in exchange.stream() }
+    let (_, edge) = edge(server)
+    edge.contextChangeQueued()
+    await edge.poll()
+    await pause(0.1)
+    XCTAssertEqual(server.requests.count, 0)
+    let changing = Task { await edge.context_change("userkey=ling") }
+    await waitUntil { !server.requests.isEmpty }
+    await pause(0.1)
+    edge.close()
+    await changing.value
+    XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, ["userkey=ling"])
+  }
+
   func testAnEventWithAFeatureWeCantUseHasStillBeenReceived() async throws {
     let server = try TestServer { [self] _, count, exchange in
       exchange.stream()
