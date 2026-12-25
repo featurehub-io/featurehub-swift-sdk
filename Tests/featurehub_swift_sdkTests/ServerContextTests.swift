@@ -21,7 +21,8 @@ final class ServerContextTests : QuickSpec {
                 edge = MockEdgeService()
 
                 stub(repo) { r in
-                    r.notReady().thenDoNothing()
+                    r.contextChanging().thenDoNothing()
+                    r.readiness.get.thenReturn(.ready)
                 }
 
                 ctx = ServerEvalFeatureContext(repo, edge)
@@ -35,7 +36,7 @@ final class ServerContextTests : QuickSpec {
                 await ctx.build()
 
                 verify(edge).context_change(equal(to: ""))
-                verify(repo).notReady()
+                verify(repo).contextChanging()
             }
 
             it("a build with attributes sends a correct header, if the context does not change the new header won't trigger a rebuild") {
@@ -51,13 +52,13 @@ final class ServerContextTests : QuickSpec {
                 await ctx.build()
 
                 verify(edge).context_change(equal(to: expected))
-                verify(repo).notReady()
+                verify(repo).contextChanging()
             }
 
             it("a context with complex data is url encoded") {
                 ctx.user("beat%port").country(.turkey).attribute("dj", "el=,if")
 
-                let expected = "country=turkey,dj=el%3D%2Cif,userkey=beat%port"
+                let expected = "country=turkey,dj=el%3D%2Cif,userkey=beat%25port"
 
                 stub(edge) { e in
                     e.context_change(equal(to: expected)).thenDoNothing()
@@ -67,7 +68,7 @@ final class ServerContextTests : QuickSpec {
                 await ctx.build()
 
                 verify(edge).context_change(equal(to: expected))
-                verify(repo).notReady()
+                verify(repo).contextChanging()
             }
 
             it("a usage request sends a poll to the edge service") {

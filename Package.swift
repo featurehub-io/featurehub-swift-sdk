@@ -3,13 +3,16 @@
 
 import PackageDescription
 
+// Package@swift-6.4.swift is used instead of this from Swift 6.4 (Xcode 27). It is the same, with the OpenFeature
+// provider added, as that needs OpenFeature. A change here nearly always has to be made there too.
+
 let package = Package(
         name: "featurehub_swift_sdk",
         platforms: [
             .iOS(.v13),
             .macOS(.v11),
             .tvOS(.v11),
-            .watchOS(.v4),
+            .watchOS(.v9),
         ],
         products: [
             .library(name: "featurehub_swift_sdk", targets: ["featurehub_swift_sdk"]),
@@ -32,6 +35,7 @@ let package = Package(
             ),
             .testTarget(
                     name: "featurehub_swift_sdkTests",
-                    dependencies: ["featurehub_swift_sdk", "Nimble", "Cuckoo", "Quick"]),
+                    dependencies: ["featurehub_swift_sdk", "Nimble", "Cuckoo", "Quick"],
+                    resources: [.copy("Fixtures")]),
         ]
 )

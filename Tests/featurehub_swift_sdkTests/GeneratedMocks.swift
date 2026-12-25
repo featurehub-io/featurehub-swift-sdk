@@ -1,4 +1,4 @@
-// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/config.swift at 2023-03-18 05:08:11 +0000
+// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/config.swift at 2026-12-22 07:45:59 +0000
 
 
 import Cuckoo
@@ -538,32 +538,6 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
     
     
     
-    public override var edgeProvider: (_ repo: InternalFeatureRepository, _ config: FeatureHubConfig) -> EdgeService {
-        get {
-            return cuckoo_manager.getter("edgeProvider",
-                superclassCall:
-                    
-                    super.edgeProvider
-                    ,
-                defaultCall: __defaultImplStub!.edgeProvider)
-        }
-        
-        set {
-            cuckoo_manager.setter("edgeProvider",
-                value: newValue,
-                superclassCall:
-                    
-                    super.edgeProvider = newValue
-                    ,
-                defaultCall: __defaultImplStub!.edgeProvider = newValue)
-        }
-        
-    }
-    
-    
-    
-    
-    
     public override var _repo: Repository? {
         get {
             return cuckoo_manager.getter("_repo",
@@ -706,6 +680,22 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
     
     
     
+    public override var repo: Repository {
+        get {
+            return cuckoo_manager.getter("repo",
+                superclassCall:
+                    
+                    super.repo
+                    ,
+                defaultCall: __defaultImplStub!.repo)
+        }
+        
+    }
+    
+    
+    
+    
+    
     public override var repository: FeatureRepository {
         get {
             return cuckoo_manager.getter("repository",
@@ -746,19 +736,239 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
     
     
     
-    public override func useRest(_ timeoutInSeconds: Int, requestor: FeatureRequestor)  {
+    public override func passivePolling(_ intervalInSeconds: Int) throws -> EdgeFeatureHubConfig {
+        
+    return try cuckoo_manager.callThrows(
+    """
+    passivePolling(_: Int) throws -> EdgeFeatureHubConfig
+    """,
+            parameters: (intervalInSeconds),
+            escapingParameters: (intervalInSeconds),
+            superclassCall:
+                
+                super.passivePolling(intervalInSeconds)
+                ,
+            defaultCall: __defaultImplStub!.passivePolling(intervalInSeconds))
+        
+    }
+    
+    
+    
+    
+    
+    public override func activePolling(_ intervalInSeconds: Int) throws -> EdgeFeatureHubConfig {
+        
+    return try cuckoo_manager.callThrows(
+    """
+    activePolling(_: Int) throws -> EdgeFeatureHubConfig
+    """,
+            parameters: (intervalInSeconds),
+            escapingParameters: (intervalInSeconds),
+            superclassCall:
+                
+                super.activePolling(intervalInSeconds)
+                ,
+            defaultCall: __defaultImplStub!.activePolling(intervalInSeconds))
+        
+    }
+    
+    
+    
+    
+    
+    public override func streaming(reconnectPolicy: ReconnectPolicy, readTimeout: TimeInterval) throws -> EdgeFeatureHubConfig {
+        
+    return try cuckoo_manager.callThrows(
+    """
+    streaming(reconnectPolicy: ReconnectPolicy, readTimeout: TimeInterval) throws -> EdgeFeatureHubConfig
+    """,
+            parameters: (reconnectPolicy, readTimeout),
+            escapingParameters: (reconnectPolicy, readTimeout),
+            superclassCall:
+                
+                super.streaming(reconnectPolicy: reconnectPolicy, readTimeout: readTimeout)
+                ,
+            defaultCall: __defaultImplStub!.streaming(reconnectPolicy: reconnectPolicy, readTimeout: readTimeout))
+        
+    }
+    
+    
+    
+    
+    
+    public override func useStreaming() -> FeatureHubConfig {
         
     return cuckoo_manager.call(
     """
-    useRest(_: Int, requestor: FeatureRequestor)
+    useStreaming() -> FeatureHubConfig
     """,
-            parameters: (timeoutInSeconds, requestor),
-            escapingParameters: (timeoutInSeconds, requestor),
+            parameters: (),
+            escapingParameters: (),
             superclassCall:
                 
-                super.useRest(timeoutInSeconds, requestor: requestor)
+                super.useStreaming()
                 ,
-            defaultCall: __defaultImplStub!.useRest(timeoutInSeconds, requestor: requestor))
+            defaultCall: __defaultImplStub!.useStreaming())
+        
+    }
+    
+    
+    
+    
+    
+    public override func featureSource(_ source: @escaping (FeatureSourceTarget) -> EdgeService) -> EdgeFeatureHubConfig {
+        
+    return cuckoo_manager.call(
+    """
+    featureSource(_: @escaping (FeatureSourceTarget) -> EdgeService) -> EdgeFeatureHubConfig
+    """,
+            parameters: (source),
+            escapingParameters: (source),
+            superclassCall:
+                
+                super.featureSource(source)
+                ,
+            defaultCall: __defaultImplStub!.featureSource(source))
+        
+    }
+    
+    
+    
+    
+    
+    public override func headers(_ headers: [String: String]) -> EdgeFeatureHubConfig {
+        
+    return cuckoo_manager.call(
+    """
+    headers(_: [String: String]) -> EdgeFeatureHubConfig
+    """,
+            parameters: (headers),
+            escapingParameters: (headers),
+            superclassCall:
+                
+                super.headers(headers)
+                ,
+            defaultCall: __defaultImplStub!.headers(headers))
+        
+    }
+    
+    
+    
+    
+    
+    public override func sessionConfiguration(_ configuration: URLSessionConfiguration) -> EdgeFeatureHubConfig {
+        
+    return cuckoo_manager.call(
+    """
+    sessionConfiguration(_: URLSessionConfiguration) -> EdgeFeatureHubConfig
+    """,
+            parameters: (configuration),
+            escapingParameters: (configuration),
+            superclassCall:
+                
+                super.sessionConfiguration(configuration)
+                ,
+            defaultCall: __defaultImplStub!.sessionConfiguration(configuration))
+        
+    }
+    
+    
+    
+    
+    
+    public override func featureStore(_ store: FeatureStore) -> EdgeFeatureHubConfig {
+        
+    return cuckoo_manager.call(
+    """
+    featureStore(_: FeatureStore) -> EdgeFeatureHubConfig
+    """,
+            parameters: (store),
+            escapingParameters: (store),
+            superclassCall:
+                
+                super.featureStore(store)
+                ,
+            defaultCall: __defaultImplStub!.featureStore(store))
+        
+    }
+    
+    
+    
+    
+    
+    public override func useRest(_ timeoutInSeconds: Int, requestor: FeatureRequestor, active: Bool)  {
+        
+    return cuckoo_manager.call(
+    """
+    useRest(_: Int, requestor: FeatureRequestor, active: Bool)
+    """,
+            parameters: (timeoutInSeconds, requestor, active),
+            escapingParameters: (timeoutInSeconds, requestor, active),
+            superclassCall:
+                
+                super.useRest(timeoutInSeconds, requestor: requestor, active: active)
+                ,
+            defaultCall: __defaultImplStub!.useRest(timeoutInSeconds, requestor: requestor, active: active))
+        
+    }
+    
+    
+    
+    
+    
+    public override func usagePlugin(_ plugin: UsagePlugin) -> EdgeFeatureHubConfig {
+        
+    return cuckoo_manager.call(
+    """
+    usagePlugin(_: UsagePlugin) -> EdgeFeatureHubConfig
+    """,
+            parameters: (plugin),
+            escapingParameters: (plugin),
+            superclassCall:
+                
+                super.usagePlugin(plugin)
+                ,
+            defaultCall: __defaultImplStub!.usagePlugin(plugin))
+        
+    }
+    
+    
+    
+    
+    
+    public override func recordUsage(_ name: String, context: ClientContext, params: [String: Any])  {
+        
+    return cuckoo_manager.call(
+    """
+    recordUsage(_: String, context: ClientContext, params: [String: Any])
+    """,
+            parameters: (name, context, params),
+            escapingParameters: (name, context, params),
+            superclassCall:
+                
+                super.recordUsage(name, context: context, params: params)
+                ,
+            defaultCall: __defaultImplStub!.recordUsage(name, context: context, params: params))
+        
+    }
+    
+    
+    
+    
+    
+    public override func getEdge() -> EdgeService {
+        
+    return cuckoo_manager.call(
+    """
+    getEdge() -> EdgeService
+    """,
+            parameters: (),
+            escapingParameters: (),
+            superclassCall:
+                
+                super.getEdge()
+                ,
+            defaultCall: __defaultImplStub!.getEdge())
         
     }
     
@@ -806,19 +1016,39 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
     
     
     
-    public override func useStreaming() -> FeatureHubConfig {
+    public override func waitForReadiness(timeoutInSeconds: TimeInterval) async -> Readiness {
+        
+    return await cuckoo_manager.call(
+    """
+    waitForReadiness(timeoutInSeconds: TimeInterval) async -> Readiness
+    """,
+            parameters: (timeoutInSeconds),
+            escapingParameters: (timeoutInSeconds),
+            superclassCall:
+                
+                await super.waitForReadiness(timeoutInSeconds: timeoutInSeconds)
+                ,
+            defaultCall: await __defaultImplStub!.waitForReadiness(timeoutInSeconds: timeoutInSeconds))
+        
+    }
+    
+    
+    
+    
+    
+    public override func close()  {
         
     return cuckoo_manager.call(
     """
-    useStreaming() -> FeatureHubConfig
+    close()
     """,
             parameters: (),
             escapingParameters: (),
             superclassCall:
                 
-                super.useStreaming()
+                super.close()
                 ,
-            defaultCall: __defaultImplStub!.useStreaming())
+            defaultCall: __defaultImplStub!.close())
         
     }
     
@@ -849,13 +1079,6 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
         
         var _featuresUrl: Cuckoo.ClassToBeStubbedProperty<MockEdgeFeatureHubConfig, String> {
             return .init(manager: cuckoo_manager, name: "_featuresUrl")
-        }
-        
-        
-        
-        
-        var edgeProvider: Cuckoo.ClassToBeStubbedProperty<MockEdgeFeatureHubConfig, (_ repo: InternalFeatureRepository, _ config: FeatureHubConfig) -> EdgeService> {
-            return .init(manager: cuckoo_manager, name: "edgeProvider")
         }
         
         
@@ -910,6 +1133,13 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
         
         
         
+        var repo: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockEdgeFeatureHubConfig, Repository> {
+            return .init(manager: cuckoo_manager, name: "repo")
+        }
+        
+        
+        
+        
         var repository: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockEdgeFeatureHubConfig, FeatureRepository> {
             return .init(manager: cuckoo_manager, name: "repository")
         }
@@ -929,11 +1159,132 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
         
         
         
-        func useRest<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(_ timeoutInSeconds: M1, requestor: M2) -> Cuckoo.ClassStubNoReturnFunction<(Int, FeatureRequestor)> where M1.MatchedType == Int, M2.MatchedType == FeatureRequestor {
-            let matchers: [Cuckoo.ParameterMatcher<(Int, FeatureRequestor)>] = [wrap(matchable: timeoutInSeconds) { $0.0 }, wrap(matchable: requestor) { $0.1 }]
+        func passivePolling<M1: Cuckoo.Matchable>(_ intervalInSeconds: M1) -> Cuckoo.ClassStubThrowingFunction<(Int), EdgeFeatureHubConfig> where M1.MatchedType == Int {
+            let matchers: [Cuckoo.ParameterMatcher<(Int)>] = [wrap(matchable: intervalInSeconds) { $0 }]
             return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
     """
-    useRest(_: Int, requestor: FeatureRequestor)
+    passivePolling(_: Int) throws -> EdgeFeatureHubConfig
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func activePolling<M1: Cuckoo.Matchable>(_ intervalInSeconds: M1) -> Cuckoo.ClassStubThrowingFunction<(Int), EdgeFeatureHubConfig> where M1.MatchedType == Int {
+            let matchers: [Cuckoo.ParameterMatcher<(Int)>] = [wrap(matchable: intervalInSeconds) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    activePolling(_: Int) throws -> EdgeFeatureHubConfig
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func streaming<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(reconnectPolicy: M1, readTimeout: M2) -> Cuckoo.ClassStubThrowingFunction<(ReconnectPolicy, TimeInterval), EdgeFeatureHubConfig> where M1.MatchedType == ReconnectPolicy, M2.MatchedType == TimeInterval {
+            let matchers: [Cuckoo.ParameterMatcher<(ReconnectPolicy, TimeInterval)>] = [wrap(matchable: reconnectPolicy) { $0.0 }, wrap(matchable: readTimeout) { $0.1 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    streaming(reconnectPolicy: ReconnectPolicy, readTimeout: TimeInterval) throws -> EdgeFeatureHubConfig
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func useStreaming() -> Cuckoo.ClassStubFunction<(), FeatureHubConfig> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    useStreaming() -> FeatureHubConfig
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func featureSource<M1: Cuckoo.Matchable>(_ source: M1) -> Cuckoo.ClassStubFunction<((FeatureSourceTarget) -> EdgeService), EdgeFeatureHubConfig> where M1.MatchedType == (FeatureSourceTarget) -> EdgeService {
+            let matchers: [Cuckoo.ParameterMatcher<((FeatureSourceTarget) -> EdgeService)>] = [wrap(matchable: source) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    featureSource(_: @escaping (FeatureSourceTarget) -> EdgeService) -> EdgeFeatureHubConfig
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func headers<M1: Cuckoo.Matchable>(_ headers: M1) -> Cuckoo.ClassStubFunction<([String: String]), EdgeFeatureHubConfig> where M1.MatchedType == [String: String] {
+            let matchers: [Cuckoo.ParameterMatcher<([String: String])>] = [wrap(matchable: headers) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    headers(_: [String: String]) -> EdgeFeatureHubConfig
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func sessionConfiguration<M1: Cuckoo.Matchable>(_ configuration: M1) -> Cuckoo.ClassStubFunction<(URLSessionConfiguration), EdgeFeatureHubConfig> where M1.MatchedType == URLSessionConfiguration {
+            let matchers: [Cuckoo.ParameterMatcher<(URLSessionConfiguration)>] = [wrap(matchable: configuration) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    sessionConfiguration(_: URLSessionConfiguration) -> EdgeFeatureHubConfig
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func featureStore<M1: Cuckoo.Matchable>(_ store: M1) -> Cuckoo.ClassStubFunction<(FeatureStore), EdgeFeatureHubConfig> where M1.MatchedType == FeatureStore {
+            let matchers: [Cuckoo.ParameterMatcher<(FeatureStore)>] = [wrap(matchable: store) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    featureStore(_: FeatureStore) -> EdgeFeatureHubConfig
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func useRest<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable, M3: Cuckoo.Matchable>(_ timeoutInSeconds: M1, requestor: M2, active: M3) -> Cuckoo.ClassStubNoReturnFunction<(Int, FeatureRequestor, Bool)> where M1.MatchedType == Int, M2.MatchedType == FeatureRequestor, M3.MatchedType == Bool {
+            let matchers: [Cuckoo.ParameterMatcher<(Int, FeatureRequestor, Bool)>] = [wrap(matchable: timeoutInSeconds) { $0.0 }, wrap(matchable: requestor) { $0.1 }, wrap(matchable: active) { $0.2 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    useRest(_: Int, requestor: FeatureRequestor, active: Bool)
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func usagePlugin<M1: Cuckoo.Matchable>(_ plugin: M1) -> Cuckoo.ClassStubFunction<(UsagePlugin), EdgeFeatureHubConfig> where M1.MatchedType == UsagePlugin {
+            let matchers: [Cuckoo.ParameterMatcher<(UsagePlugin)>] = [wrap(matchable: plugin) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    usagePlugin(_: UsagePlugin) -> EdgeFeatureHubConfig
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func recordUsage<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable, M3: Cuckoo.Matchable>(_ name: M1, context: M2, params: M3) -> Cuckoo.ClassStubNoReturnFunction<(String, ClientContext, [String: Any])> where M1.MatchedType == String, M2.MatchedType == ClientContext, M3.MatchedType == [String: Any] {
+            let matchers: [Cuckoo.ParameterMatcher<(String, ClientContext, [String: Any])>] = [wrap(matchable: name) { $0.0 }, wrap(matchable: context) { $0.1 }, wrap(matchable: params) { $0.2 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    recordUsage(_: String, context: ClientContext, params: [String: Any])
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func getEdge() -> Cuckoo.ClassStubFunction<(), EdgeService> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    getEdge() -> EdgeService
     """, parameterMatchers: matchers))
         }
         
@@ -962,11 +1313,22 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
         
         
         
-        func useStreaming() -> Cuckoo.ClassStubFunction<(), FeatureHubConfig> {
+        func waitForReadiness<M1: Cuckoo.Matchable>(timeoutInSeconds: M1) -> Cuckoo.ClassStubFunction<(TimeInterval), Readiness> where M1.MatchedType == TimeInterval {
+            let matchers: [Cuckoo.ParameterMatcher<(TimeInterval)>] = [wrap(matchable: timeoutInSeconds) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
+    """
+    waitForReadiness(timeoutInSeconds: TimeInterval) async -> Readiness
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func close() -> Cuckoo.ClassStubNoReturnFunction<()> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockEdgeFeatureHubConfig.self, method:
     """
-    useStreaming() -> FeatureHubConfig
+    close()
     """, parameterMatchers: matchers))
         }
         
@@ -1003,13 +1365,6 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
         
         var _featuresUrl: Cuckoo.VerifyProperty<String> {
             return .init(manager: cuckoo_manager, name: "_featuresUrl", callMatcher: callMatcher, sourceLocation: sourceLocation)
-        }
-        
-        
-        
-        
-        var edgeProvider: Cuckoo.VerifyProperty<(_ repo: InternalFeatureRepository, _ config: FeatureHubConfig) -> EdgeService> {
-            return .init(manager: cuckoo_manager, name: "edgeProvider", callMatcher: callMatcher, sourceLocation: sourceLocation)
         }
         
         
@@ -1064,6 +1419,13 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
         
         
         
+        var repo: Cuckoo.VerifyReadOnlyProperty<Repository> {
+            return .init(manager: cuckoo_manager, name: "repo", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
         var repository: Cuckoo.VerifyReadOnlyProperty<FeatureRepository> {
             return .init(manager: cuckoo_manager, name: "repository", callMatcher: callMatcher, sourceLocation: sourceLocation)
         }
@@ -1086,11 +1448,143 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
         
         
         @discardableResult
-        func useRest<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(_ timeoutInSeconds: M1, requestor: M2) -> Cuckoo.__DoNotUse<(Int, FeatureRequestor), Void> where M1.MatchedType == Int, M2.MatchedType == FeatureRequestor {
-            let matchers: [Cuckoo.ParameterMatcher<(Int, FeatureRequestor)>] = [wrap(matchable: timeoutInSeconds) { $0.0 }, wrap(matchable: requestor) { $0.1 }]
+        func passivePolling<M1: Cuckoo.Matchable>(_ intervalInSeconds: M1) -> Cuckoo.__DoNotUse<(Int), EdgeFeatureHubConfig> where M1.MatchedType == Int {
+            let matchers: [Cuckoo.ParameterMatcher<(Int)>] = [wrap(matchable: intervalInSeconds) { $0 }]
             return cuckoo_manager.verify(
     """
-    useRest(_: Int, requestor: FeatureRequestor)
+    passivePolling(_: Int) throws -> EdgeFeatureHubConfig
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func activePolling<M1: Cuckoo.Matchable>(_ intervalInSeconds: M1) -> Cuckoo.__DoNotUse<(Int), EdgeFeatureHubConfig> where M1.MatchedType == Int {
+            let matchers: [Cuckoo.ParameterMatcher<(Int)>] = [wrap(matchable: intervalInSeconds) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    activePolling(_: Int) throws -> EdgeFeatureHubConfig
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func streaming<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(reconnectPolicy: M1, readTimeout: M2) -> Cuckoo.__DoNotUse<(ReconnectPolicy, TimeInterval), EdgeFeatureHubConfig> where M1.MatchedType == ReconnectPolicy, M2.MatchedType == TimeInterval {
+            let matchers: [Cuckoo.ParameterMatcher<(ReconnectPolicy, TimeInterval)>] = [wrap(matchable: reconnectPolicy) { $0.0 }, wrap(matchable: readTimeout) { $0.1 }]
+            return cuckoo_manager.verify(
+    """
+    streaming(reconnectPolicy: ReconnectPolicy, readTimeout: TimeInterval) throws -> EdgeFeatureHubConfig
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func useStreaming() -> Cuckoo.__DoNotUse<(), FeatureHubConfig> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+    """
+    useStreaming() -> FeatureHubConfig
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func featureSource<M1: Cuckoo.Matchable>(_ source: M1) -> Cuckoo.__DoNotUse<((FeatureSourceTarget) -> EdgeService), EdgeFeatureHubConfig> where M1.MatchedType == (FeatureSourceTarget) -> EdgeService {
+            let matchers: [Cuckoo.ParameterMatcher<((FeatureSourceTarget) -> EdgeService)>] = [wrap(matchable: source) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    featureSource(_: @escaping (FeatureSourceTarget) -> EdgeService) -> EdgeFeatureHubConfig
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func headers<M1: Cuckoo.Matchable>(_ headers: M1) -> Cuckoo.__DoNotUse<([String: String]), EdgeFeatureHubConfig> where M1.MatchedType == [String: String] {
+            let matchers: [Cuckoo.ParameterMatcher<([String: String])>] = [wrap(matchable: headers) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    headers(_: [String: String]) -> EdgeFeatureHubConfig
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func sessionConfiguration<M1: Cuckoo.Matchable>(_ configuration: M1) -> Cuckoo.__DoNotUse<(URLSessionConfiguration), EdgeFeatureHubConfig> where M1.MatchedType == URLSessionConfiguration {
+            let matchers: [Cuckoo.ParameterMatcher<(URLSessionConfiguration)>] = [wrap(matchable: configuration) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    sessionConfiguration(_: URLSessionConfiguration) -> EdgeFeatureHubConfig
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func featureStore<M1: Cuckoo.Matchable>(_ store: M1) -> Cuckoo.__DoNotUse<(FeatureStore), EdgeFeatureHubConfig> where M1.MatchedType == FeatureStore {
+            let matchers: [Cuckoo.ParameterMatcher<(FeatureStore)>] = [wrap(matchable: store) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    featureStore(_: FeatureStore) -> EdgeFeatureHubConfig
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func useRest<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable, M3: Cuckoo.Matchable>(_ timeoutInSeconds: M1, requestor: M2, active: M3) -> Cuckoo.__DoNotUse<(Int, FeatureRequestor, Bool), Void> where M1.MatchedType == Int, M2.MatchedType == FeatureRequestor, M3.MatchedType == Bool {
+            let matchers: [Cuckoo.ParameterMatcher<(Int, FeatureRequestor, Bool)>] = [wrap(matchable: timeoutInSeconds) { $0.0 }, wrap(matchable: requestor) { $0.1 }, wrap(matchable: active) { $0.2 }]
+            return cuckoo_manager.verify(
+    """
+    useRest(_: Int, requestor: FeatureRequestor, active: Bool)
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func usagePlugin<M1: Cuckoo.Matchable>(_ plugin: M1) -> Cuckoo.__DoNotUse<(UsagePlugin), EdgeFeatureHubConfig> where M1.MatchedType == UsagePlugin {
+            let matchers: [Cuckoo.ParameterMatcher<(UsagePlugin)>] = [wrap(matchable: plugin) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    usagePlugin(_: UsagePlugin) -> EdgeFeatureHubConfig
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func recordUsage<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable, M3: Cuckoo.Matchable>(_ name: M1, context: M2, params: M3) -> Cuckoo.__DoNotUse<(String, ClientContext, [String: Any]), Void> where M1.MatchedType == String, M2.MatchedType == ClientContext, M3.MatchedType == [String: Any] {
+            let matchers: [Cuckoo.ParameterMatcher<(String, ClientContext, [String: Any])>] = [wrap(matchable: name) { $0.0 }, wrap(matchable: context) { $0.1 }, wrap(matchable: params) { $0.2 }]
+            return cuckoo_manager.verify(
+    """
+    recordUsage(_: String, context: ClientContext, params: [String: Any])
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func getEdge() -> Cuckoo.__DoNotUse<(), EdgeService> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+    """
+    getEdge() -> EdgeService
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -1122,11 +1616,23 @@ public class MockEdgeFeatureHubConfig: EdgeFeatureHubConfig, Cuckoo.ClassMock {
         
         
         @discardableResult
-        func useStreaming() -> Cuckoo.__DoNotUse<(), FeatureHubConfig> {
+        func waitForReadiness<M1: Cuckoo.Matchable>(timeoutInSeconds: M1) -> Cuckoo.__DoNotUse<(TimeInterval), Readiness> where M1.MatchedType == TimeInterval {
+            let matchers: [Cuckoo.ParameterMatcher<(TimeInterval)>] = [wrap(matchable: timeoutInSeconds) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    waitForReadiness(timeoutInSeconds: TimeInterval) async -> Readiness
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func close() -> Cuckoo.__DoNotUse<(), Void> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return cuckoo_manager.verify(
     """
-    useStreaming() -> FeatureHubConfig
+    close()
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -1169,19 +1675,6 @@ public class EdgeFeatureHubConfigStub: EdgeFeatureHubConfig {
     public override var _featuresUrl: String {
         get {
             return DefaultValueRegistry.defaultValue(for: (String).self)
-        }
-        
-        set { }
-        
-    }
-    
-    
-    
-    
-    
-    public override var edgeProvider: (_ repo: InternalFeatureRepository, _ config: FeatureHubConfig) -> EdgeService {
-        get {
-            return DefaultValueRegistry.defaultValue(for: (( InternalFeatureRepository,  FeatureHubConfig) -> EdgeService).self)
         }
         
         set { }
@@ -1275,6 +1768,17 @@ public class EdgeFeatureHubConfigStub: EdgeFeatureHubConfig {
     
     
     
+    public override var repo: Repository {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (Repository).self)
+        }
+        
+    }
+    
+    
+    
+    
+    
     public override var repository: FeatureRepository {
         get {
             return DefaultValueRegistry.defaultValue(for: (FeatureRepository).self)
@@ -1298,8 +1802,96 @@ public class EdgeFeatureHubConfigStub: EdgeFeatureHubConfig {
     
     
     
-    public override func useRest(_ timeoutInSeconds: Int, requestor: FeatureRequestor)   {
+    public override func passivePolling(_ intervalInSeconds: Int) throws -> EdgeFeatureHubConfig  {
+        return DefaultValueRegistry.defaultValue(for: (EdgeFeatureHubConfig).self)
+    }
+    
+    
+    
+    
+    
+    public override func activePolling(_ intervalInSeconds: Int) throws -> EdgeFeatureHubConfig  {
+        return DefaultValueRegistry.defaultValue(for: (EdgeFeatureHubConfig).self)
+    }
+    
+    
+    
+    
+    
+    public override func streaming(reconnectPolicy: ReconnectPolicy, readTimeout: TimeInterval) throws -> EdgeFeatureHubConfig  {
+        return DefaultValueRegistry.defaultValue(for: (EdgeFeatureHubConfig).self)
+    }
+    
+    
+    
+    
+    
+    public override func useStreaming() -> FeatureHubConfig  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubConfig).self)
+    }
+    
+    
+    
+    
+    
+    public override func featureSource(_ source: @escaping (FeatureSourceTarget) -> EdgeService) -> EdgeFeatureHubConfig  {
+        return DefaultValueRegistry.defaultValue(for: (EdgeFeatureHubConfig).self)
+    }
+    
+    
+    
+    
+    
+    public override func headers(_ headers: [String: String]) -> EdgeFeatureHubConfig  {
+        return DefaultValueRegistry.defaultValue(for: (EdgeFeatureHubConfig).self)
+    }
+    
+    
+    
+    
+    
+    public override func sessionConfiguration(_ configuration: URLSessionConfiguration) -> EdgeFeatureHubConfig  {
+        return DefaultValueRegistry.defaultValue(for: (EdgeFeatureHubConfig).self)
+    }
+    
+    
+    
+    
+    
+    public override func featureStore(_ store: FeatureStore) -> EdgeFeatureHubConfig  {
+        return DefaultValueRegistry.defaultValue(for: (EdgeFeatureHubConfig).self)
+    }
+    
+    
+    
+    
+    
+    public override func useRest(_ timeoutInSeconds: Int, requestor: FeatureRequestor, active: Bool)   {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+    public override func usagePlugin(_ plugin: UsagePlugin) -> EdgeFeatureHubConfig  {
+        return DefaultValueRegistry.defaultValue(for: (EdgeFeatureHubConfig).self)
+    }
+    
+    
+    
+    
+    
+    public override func recordUsage(_ name: String, context: ClientContext, params: [String: Any])   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+    public override func getEdge() -> EdgeService  {
+        return DefaultValueRegistry.defaultValue(for: (EdgeService).self)
     }
     
     
@@ -1322,8 +1914,16 @@ public class EdgeFeatureHubConfigStub: EdgeFeatureHubConfig {
     
     
     
-    public override func useStreaming() -> FeatureHubConfig  {
-        return DefaultValueRegistry.defaultValue(for: (FeatureHubConfig).self)
+    public override func waitForReadiness(timeoutInSeconds: TimeInterval) async -> Readiness  {
+        return DefaultValueRegistry.defaultValue(for: (Readiness).self)
+    }
+    
+    
+    
+    
+    
+    public override func close()   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     
     
@@ -1333,7 +1933,7 @@ public class EdgeFeatureHubConfigStub: EdgeFeatureHubConfig {
 
 
 
-// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/context.swift at 2023-03-18 05:08:11 +0000
+// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/context.swift at 2026-12-22 07:45:59 +0000
 
 
 import Cuckoo
@@ -2457,14 +3057,20 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
                 defaultCall: __defaultImplStub!.attributes)
         }
         
-        set {
-            cuckoo_manager.setter("attributes",
-                value: newValue,
+    }
+    
+    
+    
+    
+    
+    public override var evaluationAttributes: EvaluationAttributes {
+        get {
+            return cuckoo_manager.getter("evaluationAttributes",
                 superclassCall:
                     
-                    super.attributes = newValue
+                    super.evaluationAttributes
                     ,
-                defaultCall: __defaultImplStub!.attributes = newValue)
+                defaultCall: __defaultImplStub!.evaluationAttributes)
         }
         
     }
@@ -2489,6 +3095,26 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
 
     
 
+    
+    
+    
+    
+    public override func replaceAttributes(_ attributes: [String: [String]])  {
+        
+    return cuckoo_manager.call(
+    """
+    replaceAttributes(_: [String: [String]])
+    """,
+            parameters: (attributes),
+            escapingParameters: (attributes),
+            superclassCall:
+                
+                super.replaceAttributes(attributes)
+                ,
+            defaultCall: __defaultImplStub!.replaceAttributes(attributes))
+        
+    }
+    
     
     
     
@@ -2686,26 +3312,6 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
                 super.attr(key)
                 ,
             defaultCall: __defaultImplStub!.attr(key))
-        
-    }
-    
-    
-    
-    
-    
-    public override func defaultPercentageKey() -> String? {
-        
-    return cuckoo_manager.call(
-    """
-    defaultPercentageKey() -> String?
-    """,
-            parameters: (),
-            escapingParameters: (),
-            superclassCall:
-                
-                super.defaultPercentageKey()
-                ,
-            defaultCall: __defaultImplStub!.defaultPercentageKey())
         
     }
     
@@ -2920,8 +3526,15 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
         
         
         
-        var attributes: Cuckoo.ClassToBeStubbedProperty<MockBaseClientContext, [String: [String]]> {
+        var attributes: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockBaseClientContext, [String: [String]]> {
             return .init(manager: cuckoo_manager, name: "attributes")
+        }
+        
+        
+        
+        
+        var evaluationAttributes: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockBaseClientContext, EvaluationAttributes> {
+            return .init(manager: cuckoo_manager, name: "evaluationAttributes")
         }
         
         
@@ -2931,6 +3544,17 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
             return .init(manager: cuckoo_manager, name: "readiness")
         }
         
+        
+        
+        
+        
+        func replaceAttributes<M1: Cuckoo.Matchable>(_ attributes: M1) -> Cuckoo.ClassStubNoReturnFunction<([String: [String]])> where M1.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<([String: [String]])>] = [wrap(matchable: attributes) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockBaseClientContext.self, method:
+    """
+    replaceAttributes(_: [String: [String]])
+    """, parameterMatchers: matchers))
+        }
         
         
         
@@ -3039,17 +3663,6 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
             return .init(stub: cuckoo_manager.createStub(for: MockBaseClientContext.self, method:
     """
     attr(_: String) -> [String]?
-    """, parameterMatchers: matchers))
-        }
-        
-        
-        
-        
-        func defaultPercentageKey() -> Cuckoo.ClassStubFunction<(), String?> {
-            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
-            return .init(stub: cuckoo_manager.createStub(for: MockBaseClientContext.self, method:
-    """
-    defaultPercentageKey() -> String?
     """, parameterMatchers: matchers))
         }
         
@@ -3180,8 +3793,15 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
         
         
         
-        var attributes: Cuckoo.VerifyProperty<[String: [String]]> {
+        var attributes: Cuckoo.VerifyReadOnlyProperty<[String: [String]]> {
             return .init(manager: cuckoo_manager, name: "attributes", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        var evaluationAttributes: Cuckoo.VerifyReadOnlyProperty<EvaluationAttributes> {
+            return .init(manager: cuckoo_manager, name: "evaluationAttributes", callMatcher: callMatcher, sourceLocation: sourceLocation)
         }
         
         
@@ -3193,6 +3813,18 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
         
         
     
+        
+        
+        
+        @discardableResult
+        func replaceAttributes<M1: Cuckoo.Matchable>(_ attributes: M1) -> Cuckoo.__DoNotUse<([String: [String]]), Void> where M1.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<([String: [String]])>] = [wrap(matchable: attributes) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    replaceAttributes(_: [String: [String]])
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
         
         
         
@@ -3310,18 +3942,6 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
             return cuckoo_manager.verify(
     """
     attr(_: String) -> [String]?
-    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
-        }
-        
-        
-        
-        
-        @discardableResult
-        func defaultPercentageKey() -> Cuckoo.__DoNotUse<(), String?> {
-            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
-            return cuckoo_manager.verify(
-    """
-    defaultPercentageKey() -> String?
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -3460,7 +4080,16 @@ public class BaseClientContextStub: BaseClientContext {
             return DefaultValueRegistry.defaultValue(for: ([String: [String]]).self)
         }
         
-        set { }
+    }
+    
+    
+    
+    
+    
+    public override var evaluationAttributes: EvaluationAttributes {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (EvaluationAttributes).self)
+        }
         
     }
     
@@ -3479,6 +4108,14 @@ public class BaseClientContextStub: BaseClientContext {
 
     
 
+    
+    
+    
+    
+    public override func replaceAttributes(_ attributes: [String: [String]])   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
     
     
     
@@ -3557,14 +4194,6 @@ public class BaseClientContextStub: BaseClientContext {
     
     public override func attr(_ key: String) -> [String]?  {
         return DefaultValueRegistry.defaultValue(for: ([String]?).self)
-    }
-    
-    
-    
-    
-    
-    public override func defaultPercentageKey() -> String?  {
-        return DefaultValueRegistry.defaultValue(for: (String?).self)
     }
     
     
@@ -3654,7 +4283,7 @@ public class BaseClientContextStub: BaseClientContext {
 
 
 
-// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/featurehub_swift_sdk.swift at 2023-03-18 05:08:11 +0000
+// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/featurehub_swift_sdk.swift at 2026-12-22 07:45:59 +0000
 
 
 import Cuckoo
@@ -3924,6 +4553,38 @@ public class MockFeatureRepository: FeatureRepository, Cuckoo.ProtocolMock {
     }
     
     
+    
+    
+    
+    public var connectionFailed: Bool {
+        get {
+            return cuckoo_manager.getter("connectionFailed",
+                superclassCall:
+                    
+                    Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                    ,
+                defaultCall: __defaultImplStub!.connectionFailed)
+        }
+        
+    }
+    
+    
+    
+    
+    
+    public var environmentStale: Bool {
+        get {
+            return cuckoo_manager.getter("environmentStale",
+                superclassCall:
+                    
+                    Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                    ,
+                defaultCall: __defaultImplStub!.environmentStale)
+        }
+        
+    }
+    
+    
 
     
 
@@ -3968,6 +4629,86 @@ public class MockFeatureRepository: FeatureRepository, Cuckoo.ProtocolMock {
     }
     
     
+    
+    
+    
+    public func addReadinessListener(_ listener: @escaping (Readiness) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addReadinessListener(_: @escaping (Readiness) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.addReadinessListener(listener))
+        
+    }
+    
+    
+    
+    
+    
+    public func addConnectionEventListener(_ listener: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addConnectionEventListener(_: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.addConnectionEventListener(listener))
+        
+    }
+    
+    
+    
+    
+    
+    public func addFeaturesChangedListener(_ listener: @escaping (Set<String>) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addFeaturesChangedListener(_: @escaping (Set<String>) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.addFeaturesChangedListener(listener))
+        
+    }
+    
+    
+    
+    
+    
+    public func addRawFeatureUpdateListener(_ listener: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addRawFeatureUpdateListener(_: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.addRawFeatureUpdateListener(listener))
+        
+    }
+    
+    
 
     public struct __StubbingProxy_FeatureRepository: Cuckoo.StubbingProxy {
         private let cuckoo_manager: Cuckoo.MockManager
@@ -3980,6 +4721,20 @@ public class MockFeatureRepository: FeatureRepository, Cuckoo.ProtocolMock {
         
         var readiness: Cuckoo.ProtocolToBeStubbedReadOnlyProperty<MockFeatureRepository, Readiness> {
             return .init(manager: cuckoo_manager, name: "readiness")
+        }
+        
+        
+        
+        
+        var connectionFailed: Cuckoo.ProtocolToBeStubbedReadOnlyProperty<MockFeatureRepository, Bool> {
+            return .init(manager: cuckoo_manager, name: "connectionFailed")
+        }
+        
+        
+        
+        
+        var environmentStale: Cuckoo.ProtocolToBeStubbedReadOnlyProperty<MockFeatureRepository, Bool> {
+            return .init(manager: cuckoo_manager, name: "environmentStale")
         }
         
         
@@ -4006,6 +4761,50 @@ public class MockFeatureRepository: FeatureRepository, Cuckoo.ProtocolMock {
         }
         
         
+        
+        
+        func addReadinessListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ProtocolStubFunction<((Readiness) -> Void), FeatureHubListener> where M1.MatchedType == (Readiness) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Readiness) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockFeatureRepository.self, method:
+    """
+    addReadinessListener(_: @escaping (Readiness) -> Void) -> FeatureHubListener
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func addConnectionEventListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ProtocolStubFunction<((ConnectionEvent) -> Void), FeatureHubListener> where M1.MatchedType == (ConnectionEvent) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((ConnectionEvent) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockFeatureRepository.self, method:
+    """
+    addConnectionEventListener(_: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func addFeaturesChangedListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ProtocolStubFunction<((Set<String>) -> Void), FeatureHubListener> where M1.MatchedType == (Set<String>) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Set<String>) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockFeatureRepository.self, method:
+    """
+    addFeaturesChangedListener(_: @escaping (Set<String>) -> Void) -> FeatureHubListener
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func addRawFeatureUpdateListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ProtocolStubFunction<((RawFeatureUpdate) -> Void), FeatureHubListener> where M1.MatchedType == (RawFeatureUpdate) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((RawFeatureUpdate) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockFeatureRepository.self, method:
+    """
+    addRawFeatureUpdateListener(_: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener
+    """, parameterMatchers: matchers))
+        }
+        
+        
     }
 
     public struct __VerificationProxy_FeatureRepository: Cuckoo.VerificationProxy {
@@ -4024,6 +4823,20 @@ public class MockFeatureRepository: FeatureRepository, Cuckoo.ProtocolMock {
         
         var readiness: Cuckoo.VerifyReadOnlyProperty<Readiness> {
             return .init(manager: cuckoo_manager, name: "readiness", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        var connectionFailed: Cuckoo.VerifyReadOnlyProperty<Bool> {
+            return .init(manager: cuckoo_manager, name: "connectionFailed", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        var environmentStale: Cuckoo.VerifyReadOnlyProperty<Bool> {
+            return .init(manager: cuckoo_manager, name: "environmentStale", callMatcher: callMatcher, sourceLocation: sourceLocation)
         }
         
         
@@ -4053,6 +4866,54 @@ public class MockFeatureRepository: FeatureRepository, Cuckoo.ProtocolMock {
         }
         
         
+        
+        
+        @discardableResult
+        func addReadinessListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((Readiness) -> Void), FeatureHubListener> where M1.MatchedType == (Readiness) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Readiness) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addReadinessListener(_: @escaping (Readiness) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func addConnectionEventListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((ConnectionEvent) -> Void), FeatureHubListener> where M1.MatchedType == (ConnectionEvent) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((ConnectionEvent) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addConnectionEventListener(_: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func addFeaturesChangedListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((Set<String>) -> Void), FeatureHubListener> where M1.MatchedType == (Set<String>) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Set<String>) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addFeaturesChangedListener(_: @escaping (Set<String>) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func addRawFeatureUpdateListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((RawFeatureUpdate) -> Void), FeatureHubListener> where M1.MatchedType == (RawFeatureUpdate) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((RawFeatureUpdate) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addRawFeatureUpdateListener(_: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
     }
 }
 
@@ -4065,6 +4926,28 @@ public class FeatureRepositoryStub: FeatureRepository {
     public var readiness: Readiness {
         get {
             return DefaultValueRegistry.defaultValue(for: (Readiness).self)
+        }
+        
+    }
+    
+    
+    
+    
+    
+    public var connectionFailed: Bool {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (Bool).self)
+        }
+        
+    }
+    
+    
+    
+    
+    
+    public var environmentStale: Bool {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (Bool).self)
         }
         
     }
@@ -4090,13 +4973,45 @@ public class FeatureRepositoryStub: FeatureRepository {
     }
     
     
+    
+    
+    
+    public func addReadinessListener(_ listener: @escaping (Readiness) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
+    
+    
+    
+    public func addConnectionEventListener(_ listener: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
+    
+    
+    
+    public func addFeaturesChangedListener(_ listener: @escaping (Set<String>) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
+    
+    
+    
+    public func addRawFeatureUpdateListener(_ listener: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
 }
 
 
 
 
 
-// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/features.swift at 2023-03-18 05:08:11 +0000
+// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/features.swift at 2026-12-22 07:45:59 +0000
 
 
 import Cuckoo
@@ -4324,6 +5239,26 @@ public class MockRepositoryFeatureState: RepositoryFeatureState, Cuckoo.Protocol
     
 
     
+    
+    
+    
+    public func addListener(_ listener: @escaping (RepositoryFeatureState) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addListener(_: @escaping (RepositoryFeatureState) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.addListener(listener))
+        
+    }
+    
+    
 
     public struct __StubbingProxy_RepositoryFeatureState: Cuckoo.StubbingProxy {
         private let cuckoo_manager: Cuckoo.MockManager
@@ -4415,6 +5350,17 @@ public class MockRepositoryFeatureState: RepositoryFeatureState, Cuckoo.Protocol
             return .init(manager: cuckoo_manager, name: "hasValue")
         }
         
+        
+        
+        
+        
+        func addListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ProtocolStubFunction<((RepositoryFeatureState) -> Void), FeatureHubListener> where M1.MatchedType == (RepositoryFeatureState) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((RepositoryFeatureState) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockRepositoryFeatureState.self, method:
+    """
+    addListener(_: @escaping (RepositoryFeatureState) -> Void) -> FeatureHubListener
+    """, parameterMatchers: matchers))
+        }
         
         
     }
@@ -4516,6 +5462,18 @@ public class MockRepositoryFeatureState: RepositoryFeatureState, Cuckoo.Protocol
         
         
     
+        
+        
+        
+        @discardableResult
+        func addListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((RepositoryFeatureState) -> Void), FeatureHubListener> where M1.MatchedType == (RepositoryFeatureState) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((RepositoryFeatureState) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addListener(_: @escaping (RepositoryFeatureState) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
         
     }
 }
@@ -4659,13 +5617,21 @@ public class RepositoryFeatureStateStub: RepositoryFeatureState {
     
 
     
+    
+    
+    
+    public func addListener(_ listener: @escaping (RepositoryFeatureState) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
 }
 
 
 
 
 
-// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/internal/internal_context.swift at 2023-03-18 05:08:11 +0000
+// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/internal/internal_context.swift at 2026-12-22 07:45:59 +0000
 
 
 import Cuckoo
@@ -4696,6 +5662,22 @@ import Foundation
     }
     
 
+    
+    
+    
+    
+     var evaluationAttributes: EvaluationAttributes {
+        get {
+            return cuckoo_manager.getter("evaluationAttributes",
+                superclassCall:
+                    
+                    Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                    ,
+                defaultCall: __defaultImplStub!.evaluationAttributes)
+        }
+        
+    }
+    
     
     
     
@@ -5127,6 +6109,13 @@ import Foundation
         
         
         
+        var evaluationAttributes: Cuckoo.ProtocolToBeStubbedReadOnlyProperty<MockInternalContext, EvaluationAttributes> {
+            return .init(manager: cuckoo_manager, name: "evaluationAttributes")
+        }
+        
+        
+        
+        
         var readiness: Cuckoo.ProtocolToBeStubbedReadOnlyProperty<MockInternalContext, Readiness> {
             return .init(manager: cuckoo_manager, name: "readiness")
         }
@@ -5366,6 +6355,13 @@ import Foundation
             self.sourceLocation = sourceLocation
         }
     
+        
+        
+        
+        var evaluationAttributes: Cuckoo.VerifyReadOnlyProperty<EvaluationAttributes> {
+            return .init(manager: cuckoo_manager, name: "evaluationAttributes", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
         
         
         
@@ -5625,6 +6621,17 @@ import Foundation
     
     
     
+     var evaluationAttributes: EvaluationAttributes {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (EvaluationAttributes).self)
+        }
+        
+    }
+    
+    
+    
+    
+    
     public var readiness: Readiness {
         get {
             return DefaultValueRegistry.defaultValue(for: (Readiness).self)
@@ -5808,6 +6815,126 @@ import Foundation
 
 
 
+ class MockContextAttributesAware: ContextAttributesAware, Cuckoo.ProtocolMock {
+    
+     typealias MocksType = ContextAttributesAware
+    
+     typealias Stubbing = __StubbingProxy_ContextAttributesAware
+     typealias Verification = __VerificationProxy_ContextAttributesAware
+
+     let cuckoo_manager = Cuckoo.MockManager.preconfiguredManager ?? Cuckoo.MockManager(hasParent: false)
+
+    
+    private var __defaultImplStub: ContextAttributesAware?
+
+     func enableDefaultImplementation(_ stub: ContextAttributesAware) {
+        __defaultImplStub = stub
+        cuckoo_manager.enableDefaultStubImplementation()
+    }
+    
+
+    
+
+    
+
+    
+    
+    
+    
+     func context_change(_ newHeader: String, attributes: [String: [String]]) async {
+        
+    return await cuckoo_manager.call(
+    """
+    context_change(_: String, attributes: [String: [String]]) async
+    """,
+            parameters: (newHeader, attributes),
+            escapingParameters: (newHeader, attributes),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: await __defaultImplStub!.context_change(newHeader, attributes: attributes))
+        
+    }
+    
+    
+
+     struct __StubbingProxy_ContextAttributesAware: Cuckoo.StubbingProxy {
+        private let cuckoo_manager: Cuckoo.MockManager
+    
+         init(manager: Cuckoo.MockManager) {
+            self.cuckoo_manager = manager
+        }
+        
+        
+        
+        
+        func context_change<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(_ newHeader: M1, attributes: M2) -> Cuckoo.ProtocolStubNoReturnFunction<(String, [String: [String]])> where M1.MatchedType == String, M2.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<(String, [String: [String]])>] = [wrap(matchable: newHeader) { $0.0 }, wrap(matchable: attributes) { $0.1 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockContextAttributesAware.self, method:
+    """
+    context_change(_: String, attributes: [String: [String]]) async
+    """, parameterMatchers: matchers))
+        }
+        
+        
+    }
+
+     struct __VerificationProxy_ContextAttributesAware: Cuckoo.VerificationProxy {
+        private let cuckoo_manager: Cuckoo.MockManager
+        private let callMatcher: Cuckoo.CallMatcher
+        private let sourceLocation: Cuckoo.SourceLocation
+    
+         init(manager: Cuckoo.MockManager, callMatcher: Cuckoo.CallMatcher, sourceLocation: Cuckoo.SourceLocation) {
+            self.cuckoo_manager = manager
+            self.callMatcher = callMatcher
+            self.sourceLocation = sourceLocation
+        }
+    
+        
+    
+        
+        
+        
+        @discardableResult
+        func context_change<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(_ newHeader: M1, attributes: M2) -> Cuckoo.__DoNotUse<(String, [String: [String]]), Void> where M1.MatchedType == String, M2.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<(String, [String: [String]])>] = [wrap(matchable: newHeader) { $0.0 }, wrap(matchable: attributes) { $0.1 }]
+            return cuckoo_manager.verify(
+    """
+    context_change(_: String, attributes: [String: [String]]) async
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+    }
+}
+
+
+ class ContextAttributesAwareStub: ContextAttributesAware {
+    
+
+    
+
+    
+    
+    
+    
+     func context_change(_ newHeader: String, attributes: [String: [String]]) async  {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+}
+
+
+
+
+
+
+
+
+
+
  class MockClientEvalFeatureContext: ClientEvalFeatureContext, Cuckoo.ClassMock {
     
      typealias MocksType = ClientEvalFeatureContext
@@ -5840,14 +6967,20 @@ import Foundation
                 defaultCall: __defaultImplStub!.attributes)
         }
         
-        set {
-            cuckoo_manager.setter("attributes",
-                value: newValue,
+    }
+    
+    
+    
+    
+    
+     override var evaluationAttributes: EvaluationAttributes {
+        get {
+            return cuckoo_manager.getter("evaluationAttributes",
                 superclassCall:
                     
-                    super.attributes = newValue
+                    super.evaluationAttributes
                     ,
-                defaultCall: __defaultImplStub!.attributes = newValue)
+                defaultCall: __defaultImplStub!.evaluationAttributes)
         }
         
     }
@@ -5896,6 +7029,26 @@ import Foundation
     
     
     
+     override func used(_ key: String, _ id: UUID?, _ val: Any?, _ valueType: FeatureValueType) async {
+        
+    return await cuckoo_manager.call(
+    """
+    used(_: String, _: UUID?, _: Any?, _: FeatureValueType) async
+    """,
+            parameters: (key, id, val, valueType),
+            escapingParameters: (key, id, val, valueType),
+            superclassCall:
+                
+                await super.used(key, id, val, valueType)
+                ,
+            defaultCall: await __defaultImplStub!.used(key, id, val, valueType))
+        
+    }
+    
+    
+    
+    
+    
      override func feature(_ key: String) -> RepositoryFeatureState {
         
     return cuckoo_manager.call(
@@ -5909,6 +7062,26 @@ import Foundation
                 super.feature(key)
                 ,
             defaultCall: __defaultImplStub!.feature(key))
+        
+    }
+    
+    
+    
+    
+    
+     override func replaceAttributes(_ attributes: [String: [String]])  {
+        
+    return cuckoo_manager.call(
+    """
+    replaceAttributes(_: [String: [String]])
+    """,
+            parameters: (attributes),
+            escapingParameters: (attributes),
+            superclassCall:
+                
+                super.replaceAttributes(attributes)
+                ,
+            defaultCall: __defaultImplStub!.replaceAttributes(attributes))
         
     }
     
@@ -6109,26 +7282,6 @@ import Foundation
                 super.attr(key)
                 ,
             defaultCall: __defaultImplStub!.attr(key))
-        
-    }
-    
-    
-    
-    
-    
-     override func defaultPercentageKey() -> String? {
-        
-    return cuckoo_manager.call(
-    """
-    defaultPercentageKey() -> String?
-    """,
-            parameters: (),
-            escapingParameters: (),
-            superclassCall:
-                
-                super.defaultPercentageKey()
-                ,
-            defaultCall: __defaultImplStub!.defaultPercentageKey())
         
     }
     
@@ -6273,26 +7426,6 @@ import Foundation
     }
     
     
-    
-    
-    
-     override func used(_ key: String, _ id: UUID?, _ val: Any?, _ valueType: FeatureValueType) async {
-        
-    return await cuckoo_manager.call(
-    """
-    used(_: String, _: UUID?, _: Any?, _: FeatureValueType) async
-    """,
-            parameters: (key, id, val, valueType),
-            escapingParameters: (key, id, val, valueType),
-            superclassCall:
-                
-                await super.used(key, id, val, valueType)
-                ,
-            defaultCall: await __defaultImplStub!.used(key, id, val, valueType))
-        
-    }
-    
-    
 
      struct __StubbingProxy_ClientEvalFeatureContext: Cuckoo.StubbingProxy {
         private let cuckoo_manager: Cuckoo.MockManager
@@ -6303,8 +7436,15 @@ import Foundation
         
         
         
-        var attributes: Cuckoo.ClassToBeStubbedProperty<MockClientEvalFeatureContext, [String: [String]]> {
+        var attributes: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockClientEvalFeatureContext, [String: [String]]> {
             return .init(manager: cuckoo_manager, name: "attributes")
+        }
+        
+        
+        
+        
+        var evaluationAttributes: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockClientEvalFeatureContext, EvaluationAttributes> {
+            return .init(manager: cuckoo_manager, name: "evaluationAttributes")
         }
         
         
@@ -6329,11 +7469,33 @@ import Foundation
         
         
         
+        func used<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.Matchable>(_ key: M1, _ id: M2, _ val: M3, _ valueType: M4) -> Cuckoo.ClassStubNoReturnFunction<(String, UUID?, Any?, FeatureValueType)> where M1.MatchedType == String, M2.OptionalMatchedType == UUID, M3.OptionalMatchedType == Any, M4.MatchedType == FeatureValueType {
+            let matchers: [Cuckoo.ParameterMatcher<(String, UUID?, Any?, FeatureValueType)>] = [wrap(matchable: key) { $0.0 }, wrap(matchable: id) { $0.1 }, wrap(matchable: val) { $0.2 }, wrap(matchable: valueType) { $0.3 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockClientEvalFeatureContext.self, method:
+    """
+    used(_: String, _: UUID?, _: Any?, _: FeatureValueType) async
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
         func feature<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.ClassStubFunction<(String), RepositoryFeatureState> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
             return .init(stub: cuckoo_manager.createStub(for: MockClientEvalFeatureContext.self, method:
     """
     feature(_: String) -> RepositoryFeatureState
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func replaceAttributes<M1: Cuckoo.Matchable>(_ attributes: M1) -> Cuckoo.ClassStubNoReturnFunction<([String: [String]])> where M1.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<([String: [String]])>] = [wrap(matchable: attributes) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockClientEvalFeatureContext.self, method:
+    """
+    replaceAttributes(_: [String: [String]])
     """, parameterMatchers: matchers))
         }
         
@@ -6450,17 +7612,6 @@ import Foundation
         
         
         
-        func defaultPercentageKey() -> Cuckoo.ClassStubFunction<(), String?> {
-            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
-            return .init(stub: cuckoo_manager.createStub(for: MockClientEvalFeatureContext.self, method:
-    """
-    defaultPercentageKey() -> String?
-    """, parameterMatchers: matchers))
-        }
-        
-        
-        
-        
         func enabled<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.ClassStubFunction<(String), Bool> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
             return .init(stub: cuckoo_manager.createStub(for: MockClientEvalFeatureContext.self, method:
@@ -6536,17 +7687,6 @@ import Foundation
         }
         
         
-        
-        
-        func used<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.Matchable>(_ key: M1, _ id: M2, _ val: M3, _ valueType: M4) -> Cuckoo.ClassStubNoReturnFunction<(String, UUID?, Any?, FeatureValueType)> where M1.MatchedType == String, M2.OptionalMatchedType == UUID, M3.OptionalMatchedType == Any, M4.MatchedType == FeatureValueType {
-            let matchers: [Cuckoo.ParameterMatcher<(String, UUID?, Any?, FeatureValueType)>] = [wrap(matchable: key) { $0.0 }, wrap(matchable: id) { $0.1 }, wrap(matchable: val) { $0.2 }, wrap(matchable: valueType) { $0.3 }]
-            return .init(stub: cuckoo_manager.createStub(for: MockClientEvalFeatureContext.self, method:
-    """
-    used(_: String, _: UUID?, _: Any?, _: FeatureValueType) async
-    """, parameterMatchers: matchers))
-        }
-        
-        
     }
 
      struct __VerificationProxy_ClientEvalFeatureContext: Cuckoo.VerificationProxy {
@@ -6563,8 +7703,15 @@ import Foundation
         
         
         
-        var attributes: Cuckoo.VerifyProperty<[String: [String]]> {
+        var attributes: Cuckoo.VerifyReadOnlyProperty<[String: [String]]> {
             return .init(manager: cuckoo_manager, name: "attributes", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        var evaluationAttributes: Cuckoo.VerifyReadOnlyProperty<EvaluationAttributes> {
+            return .init(manager: cuckoo_manager, name: "evaluationAttributes", callMatcher: callMatcher, sourceLocation: sourceLocation)
         }
         
         
@@ -6592,11 +7739,35 @@ import Foundation
         
         
         @discardableResult
+        func used<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.Matchable>(_ key: M1, _ id: M2, _ val: M3, _ valueType: M4) -> Cuckoo.__DoNotUse<(String, UUID?, Any?, FeatureValueType), Void> where M1.MatchedType == String, M2.OptionalMatchedType == UUID, M3.OptionalMatchedType == Any, M4.MatchedType == FeatureValueType {
+            let matchers: [Cuckoo.ParameterMatcher<(String, UUID?, Any?, FeatureValueType)>] = [wrap(matchable: key) { $0.0 }, wrap(matchable: id) { $0.1 }, wrap(matchable: val) { $0.2 }, wrap(matchable: valueType) { $0.3 }]
+            return cuckoo_manager.verify(
+    """
+    used(_: String, _: UUID?, _: Any?, _: FeatureValueType) async
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
         func feature<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.__DoNotUse<(String), RepositoryFeatureState> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
             return cuckoo_manager.verify(
     """
     feature(_: String) -> RepositoryFeatureState
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func replaceAttributes<M1: Cuckoo.Matchable>(_ attributes: M1) -> Cuckoo.__DoNotUse<([String: [String]]), Void> where M1.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<([String: [String]])>] = [wrap(matchable: attributes) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    replaceAttributes(_: [String: [String]])
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -6724,18 +7895,6 @@ import Foundation
         
         
         @discardableResult
-        func defaultPercentageKey() -> Cuckoo.__DoNotUse<(), String?> {
-            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
-            return cuckoo_manager.verify(
-    """
-    defaultPercentageKey() -> String?
-    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
-        }
-        
-        
-        
-        
-        @discardableResult
         func enabled<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.__DoNotUse<(String), Bool> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
             return cuckoo_manager.verify(
@@ -6817,18 +7976,6 @@ import Foundation
         }
         
         
-        
-        
-        @discardableResult
-        func used<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.Matchable>(_ key: M1, _ id: M2, _ val: M3, _ valueType: M4) -> Cuckoo.__DoNotUse<(String, UUID?, Any?, FeatureValueType), Void> where M1.MatchedType == String, M2.OptionalMatchedType == UUID, M3.OptionalMatchedType == Any, M4.MatchedType == FeatureValueType {
-            let matchers: [Cuckoo.ParameterMatcher<(String, UUID?, Any?, FeatureValueType)>] = [wrap(matchable: key) { $0.0 }, wrap(matchable: id) { $0.1 }, wrap(matchable: val) { $0.2 }, wrap(matchable: valueType) { $0.3 }]
-            return cuckoo_manager.verify(
-    """
-    used(_: String, _: UUID?, _: Any?, _: FeatureValueType) async
-    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
-        }
-        
-        
     }
 }
 
@@ -6843,7 +7990,16 @@ import Foundation
             return DefaultValueRegistry.defaultValue(for: ([String: [String]]).self)
         }
         
-        set { }
+    }
+    
+    
+    
+    
+    
+     override var evaluationAttributes: EvaluationAttributes {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (EvaluationAttributes).self)
+        }
         
     }
     
@@ -6874,8 +8030,24 @@ import Foundation
     
     
     
+     override func used(_ key: String, _ id: UUID?, _ val: Any?, _ valueType: FeatureValueType) async  {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
      override func feature(_ key: String) -> RepositoryFeatureState  {
         return DefaultValueRegistry.defaultValue(for: (RepositoryFeatureState).self)
+    }
+    
+    
+    
+    
+    
+     override func replaceAttributes(_ attributes: [String: [String]])   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     
     
@@ -6962,14 +8134,6 @@ import Foundation
     
     
     
-     override func defaultPercentageKey() -> String?  {
-        return DefaultValueRegistry.defaultValue(for: (String?).self)
-    }
-    
-    
-    
-    
-    
     public override func enabled(_ key: String) -> Bool  {
         return DefaultValueRegistry.defaultValue(for: (Bool).self)
     }
@@ -7023,14 +8187,6 @@ import Foundation
     }
     
     
-    
-    
-    
-     override func used(_ key: String, _ id: UUID?, _ val: Any?, _ valueType: FeatureValueType) async  {
-        return DefaultValueRegistry.defaultValue(for: (Void).self)
-    }
-    
-    
 }
 
 
@@ -7064,24 +8220,14 @@ import Foundation
     
     
     
-     override var oldHeader: String? {
+     override var featuresHeader: String? {
         get {
-            return cuckoo_manager.getter("oldHeader",
+            return cuckoo_manager.getter("featuresHeader",
                 superclassCall:
                     
-                    super.oldHeader
+                    super.featuresHeader
                     ,
-                defaultCall: __defaultImplStub!.oldHeader)
-        }
-        
-        set {
-            cuckoo_manager.setter("oldHeader",
-                value: newValue,
-                superclassCall:
-                    
-                    super.oldHeader = newValue
-                    ,
-                defaultCall: __defaultImplStub!.oldHeader = newValue)
+                defaultCall: __defaultImplStub!.featuresHeader)
         }
         
     }
@@ -7100,14 +8246,20 @@ import Foundation
                 defaultCall: __defaultImplStub!.attributes)
         }
         
-        set {
-            cuckoo_manager.setter("attributes",
-                value: newValue,
+    }
+    
+    
+    
+    
+    
+     override var evaluationAttributes: EvaluationAttributes {
+        get {
+            return cuckoo_manager.getter("evaluationAttributes",
                 superclassCall:
                     
-                    super.attributes = newValue
+                    super.evaluationAttributes
                     ,
-                defaultCall: __defaultImplStub!.attributes = newValue)
+                defaultCall: __defaultImplStub!.evaluationAttributes)
         }
         
     }
@@ -7156,6 +8308,11 @@ import Foundation
     
     
     
+    
+    
+    
+    
+    
      override func used(_ key: String, _ id: UUID?, _ val: Any?, _ valueType: FeatureValueType) async {
         
     return await cuckoo_manager.call(
@@ -7189,6 +8346,26 @@ import Foundation
                 super.feature(key)
                 ,
             defaultCall: __defaultImplStub!.feature(key))
+        
+    }
+    
+    
+    
+    
+    
+     override func replaceAttributes(_ attributes: [String: [String]])  {
+        
+    return cuckoo_manager.call(
+    """
+    replaceAttributes(_: [String: [String]])
+    """,
+            parameters: (attributes),
+            escapingParameters: (attributes),
+            superclassCall:
+                
+                super.replaceAttributes(attributes)
+                ,
+            defaultCall: __defaultImplStub!.replaceAttributes(attributes))
         
     }
     
@@ -7389,26 +8566,6 @@ import Foundation
                 super.attr(key)
                 ,
             defaultCall: __defaultImplStub!.attr(key))
-        
-    }
-    
-    
-    
-    
-    
-     override func defaultPercentageKey() -> String? {
-        
-    return cuckoo_manager.call(
-    """
-    defaultPercentageKey() -> String?
-    """,
-            parameters: (),
-            escapingParameters: (),
-            superclassCall:
-                
-                super.defaultPercentageKey()
-                ,
-            defaultCall: __defaultImplStub!.defaultPercentageKey())
         
     }
     
@@ -7563,15 +8720,22 @@ import Foundation
         
         
         
-        var oldHeader: Cuckoo.ClassToBeStubbedOptionalProperty<MockServerEvalFeatureContext, String> {
-            return .init(manager: cuckoo_manager, name: "oldHeader")
+        var featuresHeader: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockServerEvalFeatureContext, String?> {
+            return .init(manager: cuckoo_manager, name: "featuresHeader")
         }
         
         
         
         
-        var attributes: Cuckoo.ClassToBeStubbedProperty<MockServerEvalFeatureContext, [String: [String]]> {
+        var attributes: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockServerEvalFeatureContext, [String: [String]]> {
             return .init(manager: cuckoo_manager, name: "attributes")
+        }
+        
+        
+        
+        
+        var evaluationAttributes: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockServerEvalFeatureContext, EvaluationAttributes> {
+            return .init(manager: cuckoo_manager, name: "evaluationAttributes")
         }
         
         
@@ -7596,6 +8760,17 @@ import Foundation
         
         
         
+        func queueContextChange() -> Cuckoo.ClassStubFunction<(), Task<Void, Never>?> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockServerEvalFeatureContext.self, method:
+    """
+    queueContextChange() -> Task<Void, Never>?
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
         func used<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.Matchable>(_ key: M1, _ id: M2, _ val: M3, _ valueType: M4) -> Cuckoo.ClassStubNoReturnFunction<(String, UUID?, Any?, FeatureValueType)> where M1.MatchedType == String, M2.OptionalMatchedType == UUID, M3.OptionalMatchedType == Any, M4.MatchedType == FeatureValueType {
             let matchers: [Cuckoo.ParameterMatcher<(String, UUID?, Any?, FeatureValueType)>] = [wrap(matchable: key) { $0.0 }, wrap(matchable: id) { $0.1 }, wrap(matchable: val) { $0.2 }, wrap(matchable: valueType) { $0.3 }]
             return .init(stub: cuckoo_manager.createStub(for: MockServerEvalFeatureContext.self, method:
@@ -7612,6 +8787,17 @@ import Foundation
             return .init(stub: cuckoo_manager.createStub(for: MockServerEvalFeatureContext.self, method:
     """
     feature(_: String) -> RepositoryFeatureState
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func replaceAttributes<M1: Cuckoo.Matchable>(_ attributes: M1) -> Cuckoo.ClassStubNoReturnFunction<([String: [String]])> where M1.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<([String: [String]])>] = [wrap(matchable: attributes) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockServerEvalFeatureContext.self, method:
+    """
+    replaceAttributes(_: [String: [String]])
     """, parameterMatchers: matchers))
         }
         
@@ -7728,17 +8914,6 @@ import Foundation
         
         
         
-        func defaultPercentageKey() -> Cuckoo.ClassStubFunction<(), String?> {
-            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
-            return .init(stub: cuckoo_manager.createStub(for: MockServerEvalFeatureContext.self, method:
-    """
-    defaultPercentageKey() -> String?
-    """, parameterMatchers: matchers))
-        }
-        
-        
-        
-        
         func enabled<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.ClassStubFunction<(String), Bool> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
             return .init(stub: cuckoo_manager.createStub(for: MockServerEvalFeatureContext.self, method:
@@ -7830,15 +9005,22 @@ import Foundation
         
         
         
-        var oldHeader: Cuckoo.VerifyOptionalProperty<String> {
-            return .init(manager: cuckoo_manager, name: "oldHeader", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        var featuresHeader: Cuckoo.VerifyReadOnlyProperty<String?> {
+            return .init(manager: cuckoo_manager, name: "featuresHeader", callMatcher: callMatcher, sourceLocation: sourceLocation)
         }
         
         
         
         
-        var attributes: Cuckoo.VerifyProperty<[String: [String]]> {
+        var attributes: Cuckoo.VerifyReadOnlyProperty<[String: [String]]> {
             return .init(manager: cuckoo_manager, name: "attributes", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        var evaluationAttributes: Cuckoo.VerifyReadOnlyProperty<EvaluationAttributes> {
+            return .init(manager: cuckoo_manager, name: "evaluationAttributes", callMatcher: callMatcher, sourceLocation: sourceLocation)
         }
         
         
@@ -7866,6 +9048,18 @@ import Foundation
         
         
         @discardableResult
+        func queueContextChange() -> Cuckoo.__DoNotUse<(), Task<Void, Never>?> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+    """
+    queueContextChange() -> Task<Void, Never>?
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
         func used<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.Matchable>(_ key: M1, _ id: M2, _ val: M3, _ valueType: M4) -> Cuckoo.__DoNotUse<(String, UUID?, Any?, FeatureValueType), Void> where M1.MatchedType == String, M2.OptionalMatchedType == UUID, M3.OptionalMatchedType == Any, M4.MatchedType == FeatureValueType {
             let matchers: [Cuckoo.ParameterMatcher<(String, UUID?, Any?, FeatureValueType)>] = [wrap(matchable: key) { $0.0 }, wrap(matchable: id) { $0.1 }, wrap(matchable: val) { $0.2 }, wrap(matchable: valueType) { $0.3 }]
             return cuckoo_manager.verify(
@@ -7883,6 +9077,18 @@ import Foundation
             return cuckoo_manager.verify(
     """
     feature(_: String) -> RepositoryFeatureState
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func replaceAttributes<M1: Cuckoo.Matchable>(_ attributes: M1) -> Cuckoo.__DoNotUse<([String: [String]]), Void> where M1.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<([String: [String]])>] = [wrap(matchable: attributes) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    replaceAttributes(_: [String: [String]])
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -8010,18 +9216,6 @@ import Foundation
         
         
         @discardableResult
-        func defaultPercentageKey() -> Cuckoo.__DoNotUse<(), String?> {
-            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
-            return cuckoo_manager.verify(
-    """
-    defaultPercentageKey() -> String?
-    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
-        }
-        
-        
-        
-        
-        @discardableResult
         func enabled<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.__DoNotUse<(String), Bool> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
             return cuckoo_manager.verify(
@@ -8112,12 +9306,10 @@ import Foundation
     
     
     
-     override var oldHeader: String? {
+     override var featuresHeader: String? {
         get {
             return DefaultValueRegistry.defaultValue(for: (String?).self)
         }
-        
-        set { }
         
     }
     
@@ -8130,7 +9322,16 @@ import Foundation
             return DefaultValueRegistry.defaultValue(for: ([String: [String]]).self)
         }
         
-        set { }
+    }
+    
+    
+    
+    
+    
+     override var evaluationAttributes: EvaluationAttributes {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (EvaluationAttributes).self)
+        }
         
     }
     
@@ -8161,6 +9362,11 @@ import Foundation
     
     
     
+    
+    
+    
+    
+    
      override func used(_ key: String, _ id: UUID?, _ val: Any?, _ valueType: FeatureValueType) async  {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
@@ -8171,6 +9377,14 @@ import Foundation
     
      override func feature(_ key: String) -> RepositoryFeatureState  {
         return DefaultValueRegistry.defaultValue(for: (RepositoryFeatureState).self)
+    }
+    
+    
+    
+    
+    
+     override func replaceAttributes(_ attributes: [String: [String]])   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     
     
@@ -8257,14 +9471,6 @@ import Foundation
     
     
     
-     override func defaultPercentageKey() -> String?  {
-        return DefaultValueRegistry.defaultValue(for: (String?).self)
-    }
-    
-    
-    
-    
-    
     public override func enabled(_ key: String) -> Bool  {
         return DefaultValueRegistry.defaultValue(for: (Bool).self)
     }
@@ -8324,12 +9530,13 @@ import Foundation
 
 
 
-// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/internal/internal_repository.swift at 2023-03-18 05:08:11 +0000
+// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/internal/internal_repository.swift at 2026-12-22 07:45:59 +0000
 
 
 import Cuckoo
 @testable import featurehub_swift_sdk
 
+import AnyCodable
 import Foundation
 
 
@@ -8367,6 +9574,38 @@ import Foundation
                     Cuckoo.MockManager.crashOnProtocolSuperclassCall()
                     ,
                 defaultCall: __defaultImplStub!.readiness)
+        }
+        
+    }
+    
+    
+    
+    
+    
+    public var connectionFailed: Bool {
+        get {
+            return cuckoo_manager.getter("connectionFailed",
+                superclassCall:
+                    
+                    Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                    ,
+                defaultCall: __defaultImplStub!.connectionFailed)
+        }
+        
+    }
+    
+    
+    
+    
+    
+    public var environmentStale: Bool {
+        get {
+            return cuckoo_manager.getter("environmentStale",
+                superclassCall:
+                    
+                    Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                    ,
+                defaultCall: __defaultImplStub!.environmentStale)
         }
         
     }
@@ -8419,19 +9658,19 @@ import Foundation
     
     
     
-     func findInterceptor(_ key: String) -> InterceptorValue? {
+     func findInterceptor(_ key: String, locked: Bool) -> InterceptorValue? {
         
     return cuckoo_manager.call(
     """
-    findInterceptor(_: String) -> InterceptorValue?
+    findInterceptor(_: String, locked: Bool) -> InterceptorValue?
     """,
-            parameters: (key),
-            escapingParameters: (key),
+            parameters: (key, locked),
+            escapingParameters: (key, locked),
             superclassCall:
                 
                 Cuckoo.MockManager.crashOnProtocolSuperclassCall()
                 ,
-            defaultCall: __defaultImplStub!.findInterceptor(key))
+            defaultCall: __defaultImplStub!.findInterceptor(key, locked: locked))
         
     }
     
@@ -8439,11 +9678,11 @@ import Foundation
     
     
     
-     func notReady()  {
+     func contextChanging()  {
         
     return cuckoo_manager.call(
     """
-    notReady()
+    contextChanging()
     """,
             parameters: (),
             escapingParameters: (),
@@ -8451,27 +9690,7 @@ import Foundation
                 
                 Cuckoo.MockManager.crashOnProtocolSuperclassCall()
                 ,
-            defaultCall: __defaultImplStub!.notReady())
-        
-    }
-    
-    
-    
-    
-    
-     func apply(strategies: [FeatureRolloutStrategy], key: String, featureId: UUID, context: ClientContext?) -> AppliedValue {
-        
-    return cuckoo_manager.call(
-    """
-    apply(strategies: [FeatureRolloutStrategy], key: String, featureId: UUID, context: ClientContext?) -> AppliedValue
-    """,
-            parameters: (strategies, key, featureId, context),
-            escapingParameters: (strategies, key, featureId, context),
-            superclassCall:
-                
-                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
-                ,
-            defaultCall: __defaultImplStub!.apply(strategies: strategies, key: key, featureId: featureId, context: context))
+            defaultCall: __defaultImplStub!.contextChanging())
         
     }
     
@@ -8559,6 +9778,26 @@ import Foundation
     
     
     
+     func markEnvironmentStale()  {
+        
+    return cuckoo_manager.call(
+    """
+    markEnvironmentStale()
+    """,
+            parameters: (),
+            escapingParameters: (),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.markEnvironmentStale())
+        
+    }
+    
+    
+    
+    
+    
     public func feature(_ key: String) -> RepositoryFeatureState {
         
     return cuckoo_manager.call(
@@ -8596,6 +9835,86 @@ import Foundation
     }
     
     
+    
+    
+    
+    public func addReadinessListener(_ listener: @escaping (Readiness) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addReadinessListener(_: @escaping (Readiness) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.addReadinessListener(listener))
+        
+    }
+    
+    
+    
+    
+    
+    public func addConnectionEventListener(_ listener: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addConnectionEventListener(_: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.addConnectionEventListener(listener))
+        
+    }
+    
+    
+    
+    
+    
+    public func addFeaturesChangedListener(_ listener: @escaping (Set<String>) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addFeaturesChangedListener(_: @escaping (Set<String>) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.addFeaturesChangedListener(listener))
+        
+    }
+    
+    
+    
+    
+    
+    public func addRawFeatureUpdateListener(_ listener: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addRawFeatureUpdateListener(_: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.addRawFeatureUpdateListener(listener))
+        
+    }
+    
+    
 
      struct __StubbingProxy_InternalFeatureRepository: Cuckoo.StubbingProxy {
         private let cuckoo_manager: Cuckoo.MockManager
@@ -8608,6 +9927,20 @@ import Foundation
         
         var readiness: Cuckoo.ProtocolToBeStubbedReadOnlyProperty<MockInternalFeatureRepository, Readiness> {
             return .init(manager: cuckoo_manager, name: "readiness")
+        }
+        
+        
+        
+        
+        var connectionFailed: Cuckoo.ProtocolToBeStubbedReadOnlyProperty<MockInternalFeatureRepository, Bool> {
+            return .init(manager: cuckoo_manager, name: "connectionFailed")
+        }
+        
+        
+        
+        
+        var environmentStale: Cuckoo.ProtocolToBeStubbedReadOnlyProperty<MockInternalFeatureRepository, Bool> {
+            return .init(manager: cuckoo_manager, name: "environmentStale")
         }
         
         
@@ -8636,33 +9969,22 @@ import Foundation
         
         
         
-        func findInterceptor<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.ProtocolStubFunction<(String), InterceptorValue?> where M1.MatchedType == String {
-            let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
+        func findInterceptor<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(_ key: M1, locked: M2) -> Cuckoo.ProtocolStubFunction<(String, Bool), InterceptorValue?> where M1.MatchedType == String, M2.MatchedType == Bool {
+            let matchers: [Cuckoo.ParameterMatcher<(String, Bool)>] = [wrap(matchable: key) { $0.0 }, wrap(matchable: locked) { $0.1 }]
             return .init(stub: cuckoo_manager.createStub(for: MockInternalFeatureRepository.self, method:
     """
-    findInterceptor(_: String) -> InterceptorValue?
+    findInterceptor(_: String, locked: Bool) -> InterceptorValue?
     """, parameterMatchers: matchers))
         }
         
         
         
         
-        func notReady() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+        func contextChanging() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockInternalFeatureRepository.self, method:
     """
-    notReady()
-    """, parameterMatchers: matchers))
-        }
-        
-        
-        
-        
-        func apply<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable, M3: Cuckoo.Matchable, M4: Cuckoo.OptionalMatchable>(strategies: M1, key: M2, featureId: M3, context: M4) -> Cuckoo.ProtocolStubFunction<([FeatureRolloutStrategy], String, UUID, ClientContext?), AppliedValue> where M1.MatchedType == [FeatureRolloutStrategy], M2.MatchedType == String, M3.MatchedType == UUID, M4.OptionalMatchedType == ClientContext {
-            let matchers: [Cuckoo.ParameterMatcher<([FeatureRolloutStrategy], String, UUID, ClientContext?)>] = [wrap(matchable: strategies) { $0.0 }, wrap(matchable: key) { $0.1 }, wrap(matchable: featureId) { $0.2 }, wrap(matchable: context) { $0.3 }]
-            return .init(stub: cuckoo_manager.createStub(for: MockInternalFeatureRepository.self, method:
-    """
-    apply(strategies: [FeatureRolloutStrategy], key: String, featureId: UUID, context: ClientContext?) -> AppliedValue
+    contextChanging()
     """, parameterMatchers: matchers))
         }
         
@@ -8713,6 +10035,17 @@ import Foundation
         
         
         
+        func markEnvironmentStale() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockInternalFeatureRepository.self, method:
+    """
+    markEnvironmentStale()
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
         func feature<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.ProtocolStubFunction<(String), RepositoryFeatureState> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
             return .init(stub: cuckoo_manager.createStub(for: MockInternalFeatureRepository.self, method:
@@ -8729,6 +10062,50 @@ import Foundation
             return .init(stub: cuckoo_manager.createStub(for: MockInternalFeatureRepository.self, method:
     """
     registerFeatureValueInterceptor(allowOverrideLock: Bool, interceptor: FeatureValueInterceptor)
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func addReadinessListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ProtocolStubFunction<((Readiness) -> Void), FeatureHubListener> where M1.MatchedType == (Readiness) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Readiness) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockInternalFeatureRepository.self, method:
+    """
+    addReadinessListener(_: @escaping (Readiness) -> Void) -> FeatureHubListener
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func addConnectionEventListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ProtocolStubFunction<((ConnectionEvent) -> Void), FeatureHubListener> where M1.MatchedType == (ConnectionEvent) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((ConnectionEvent) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockInternalFeatureRepository.self, method:
+    """
+    addConnectionEventListener(_: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func addFeaturesChangedListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ProtocolStubFunction<((Set<String>) -> Void), FeatureHubListener> where M1.MatchedType == (Set<String>) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Set<String>) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockInternalFeatureRepository.self, method:
+    """
+    addFeaturesChangedListener(_: @escaping (Set<String>) -> Void) -> FeatureHubListener
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func addRawFeatureUpdateListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ProtocolStubFunction<((RawFeatureUpdate) -> Void), FeatureHubListener> where M1.MatchedType == (RawFeatureUpdate) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((RawFeatureUpdate) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockInternalFeatureRepository.self, method:
+    """
+    addRawFeatureUpdateListener(_: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener
     """, parameterMatchers: matchers))
         }
         
@@ -8751,6 +10128,20 @@ import Foundation
         
         var readiness: Cuckoo.VerifyReadOnlyProperty<Readiness> {
             return .init(manager: cuckoo_manager, name: "readiness", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        var connectionFailed: Cuckoo.VerifyReadOnlyProperty<Bool> {
+            return .init(manager: cuckoo_manager, name: "connectionFailed", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        var environmentStale: Cuckoo.VerifyReadOnlyProperty<Bool> {
+            return .init(manager: cuckoo_manager, name: "environmentStale", callMatcher: callMatcher, sourceLocation: sourceLocation)
         }
         
         
@@ -8783,11 +10174,11 @@ import Foundation
         
         
         @discardableResult
-        func findInterceptor<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.__DoNotUse<(String), InterceptorValue?> where M1.MatchedType == String {
-            let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
+        func findInterceptor<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(_ key: M1, locked: M2) -> Cuckoo.__DoNotUse<(String, Bool), InterceptorValue?> where M1.MatchedType == String, M2.MatchedType == Bool {
+            let matchers: [Cuckoo.ParameterMatcher<(String, Bool)>] = [wrap(matchable: key) { $0.0 }, wrap(matchable: locked) { $0.1 }]
             return cuckoo_manager.verify(
     """
-    findInterceptor(_: String) -> InterceptorValue?
+    findInterceptor(_: String, locked: Bool) -> InterceptorValue?
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -8795,23 +10186,11 @@ import Foundation
         
         
         @discardableResult
-        func notReady() -> Cuckoo.__DoNotUse<(), Void> {
+        func contextChanging() -> Cuckoo.__DoNotUse<(), Void> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return cuckoo_manager.verify(
     """
-    notReady()
-    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
-        }
-        
-        
-        
-        
-        @discardableResult
-        func apply<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable, M3: Cuckoo.Matchable, M4: Cuckoo.OptionalMatchable>(strategies: M1, key: M2, featureId: M3, context: M4) -> Cuckoo.__DoNotUse<([FeatureRolloutStrategy], String, UUID, ClientContext?), AppliedValue> where M1.MatchedType == [FeatureRolloutStrategy], M2.MatchedType == String, M3.MatchedType == UUID, M4.OptionalMatchedType == ClientContext {
-            let matchers: [Cuckoo.ParameterMatcher<([FeatureRolloutStrategy], String, UUID, ClientContext?)>] = [wrap(matchable: strategies) { $0.0 }, wrap(matchable: key) { $0.1 }, wrap(matchable: featureId) { $0.2 }, wrap(matchable: context) { $0.3 }]
-            return cuckoo_manager.verify(
-    """
-    apply(strategies: [FeatureRolloutStrategy], key: String, featureId: UUID, context: ClientContext?) -> AppliedValue
+    contextChanging()
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -8867,6 +10246,18 @@ import Foundation
         
         
         @discardableResult
+        func markEnvironmentStale() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+    """
+    markEnvironmentStale()
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
         func feature<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.__DoNotUse<(String), RepositoryFeatureState> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
             return cuckoo_manager.verify(
@@ -8888,6 +10279,54 @@ import Foundation
         }
         
         
+        
+        
+        @discardableResult
+        func addReadinessListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((Readiness) -> Void), FeatureHubListener> where M1.MatchedType == (Readiness) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Readiness) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addReadinessListener(_: @escaping (Readiness) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func addConnectionEventListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((ConnectionEvent) -> Void), FeatureHubListener> where M1.MatchedType == (ConnectionEvent) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((ConnectionEvent) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addConnectionEventListener(_: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func addFeaturesChangedListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((Set<String>) -> Void), FeatureHubListener> where M1.MatchedType == (Set<String>) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Set<String>) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addFeaturesChangedListener(_: @escaping (Set<String>) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func addRawFeatureUpdateListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((RawFeatureUpdate) -> Void), FeatureHubListener> where M1.MatchedType == (RawFeatureUpdate) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((RawFeatureUpdate) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addRawFeatureUpdateListener(_: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
     }
 }
 
@@ -8900,6 +10339,28 @@ import Foundation
     public var readiness: Readiness {
         get {
             return DefaultValueRegistry.defaultValue(for: (Readiness).self)
+        }
+        
+    }
+    
+    
+    
+    
+    
+    public var connectionFailed: Bool {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (Bool).self)
+        }
+        
+    }
+    
+    
+    
+    
+    
+    public var environmentStale: Bool {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (Bool).self)
         }
         
     }
@@ -8928,7 +10389,7 @@ import Foundation
     
     
     
-     func findInterceptor(_ key: String) -> InterceptorValue?  {
+     func findInterceptor(_ key: String, locked: Bool) -> InterceptorValue?  {
         return DefaultValueRegistry.defaultValue(for: (InterceptorValue?).self)
     }
     
@@ -8936,16 +10397,8 @@ import Foundation
     
     
     
-     func notReady()   {
+     func contextChanging()   {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
-    }
-    
-    
-    
-    
-    
-     func apply(strategies: [FeatureRolloutStrategy], key: String, featureId: UUID, context: ClientContext?) -> AppliedValue  {
-        return DefaultValueRegistry.defaultValue(for: (AppliedValue).self)
     }
     
     
@@ -8984,6 +10437,14 @@ import Foundation
     
     
     
+     func markEnvironmentStale()   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
     public func feature(_ key: String) -> RepositoryFeatureState  {
         return DefaultValueRegistry.defaultValue(for: (RepositoryFeatureState).self)
     }
@@ -8993,6 +10454,362 @@ import Foundation
     
     
     public func registerFeatureValueInterceptor(allowOverrideLock: Bool, interceptor: FeatureValueInterceptor)   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+    public func addReadinessListener(_ listener: @escaping (Readiness) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
+    
+    
+    
+    public func addConnectionEventListener(_ listener: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
+    
+    
+    
+    public func addFeaturesChangedListener(_ listener: @escaping (Set<String>) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
+    
+    
+    
+    public func addRawFeatureUpdateListener(_ listener: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
+}
+
+
+
+
+
+
+
+
+
+
+public class MockFeatureReceiver: FeatureReceiver, Cuckoo.ProtocolMock {
+    
+    public typealias MocksType = FeatureReceiver
+    
+    public typealias Stubbing = __StubbingProxy_FeatureReceiver
+    public typealias Verification = __VerificationProxy_FeatureReceiver
+
+    public let cuckoo_manager = Cuckoo.MockManager.preconfiguredManager ?? Cuckoo.MockManager(hasParent: false)
+
+    
+    private var __defaultImplStub: FeatureReceiver?
+
+    public func enableDefaultImplementation(_ stub: FeatureReceiver) {
+        __defaultImplStub = stub
+        cuckoo_manager.enableDefaultStubImplementation()
+    }
+    
+
+    
+
+    
+
+    
+    
+    
+    
+    public func receive(features: [FeatureState], source: String)  {
+        
+    return cuckoo_manager.call(
+    """
+    receive(features: [FeatureState], source: String)
+    """,
+            parameters: (features, source),
+            escapingParameters: (features, source),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.receive(features: features, source: source))
+        
+    }
+    
+    
+    
+    
+    
+    public func receive(feature: FeatureState, source: String)  {
+        
+    return cuckoo_manager.call(
+    """
+    receive(feature: FeatureState, source: String)
+    """,
+            parameters: (feature, source),
+            escapingParameters: (feature, source),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.receive(feature: feature, source: source))
+        
+    }
+    
+    
+    
+    
+    
+    public func receive(deleted: FeatureState, source: String)  {
+        
+    return cuckoo_manager.call(
+    """
+    receive(deleted: FeatureState, source: String)
+    """,
+            parameters: (deleted, source),
+            escapingParameters: (deleted, source),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.receive(deleted: deleted, source: source))
+        
+    }
+    
+    
+    
+    
+    
+    public func receiveFailure()  {
+        
+    return cuckoo_manager.call(
+    """
+    receiveFailure()
+    """,
+            parameters: (),
+            escapingParameters: (),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.receiveFailure())
+        
+    }
+    
+    
+    
+    
+    
+    public func markEnvironmentStale()  {
+        
+    return cuckoo_manager.call(
+    """
+    markEnvironmentStale()
+    """,
+            parameters: (),
+            escapingParameters: (),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.markEnvironmentStale())
+        
+    }
+    
+    
+
+    public struct __StubbingProxy_FeatureReceiver: Cuckoo.StubbingProxy {
+        private let cuckoo_manager: Cuckoo.MockManager
+    
+        public init(manager: Cuckoo.MockManager) {
+            self.cuckoo_manager = manager
+        }
+        
+        
+        
+        
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(features: M1, source: M2) -> Cuckoo.ProtocolStubNoReturnFunction<([FeatureState], String)> where M1.MatchedType == [FeatureState], M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<([FeatureState], String)>] = [wrap(matchable: features) { $0.0 }, wrap(matchable: source) { $0.1 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockFeatureReceiver.self, method:
+    """
+    receive(features: [FeatureState], source: String)
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(feature: M1, source: M2) -> Cuckoo.ProtocolStubNoReturnFunction<(FeatureState, String)> where M1.MatchedType == FeatureState, M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<(FeatureState, String)>] = [wrap(matchable: feature) { $0.0 }, wrap(matchable: source) { $0.1 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockFeatureReceiver.self, method:
+    """
+    receive(feature: FeatureState, source: String)
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(deleted: M1, source: M2) -> Cuckoo.ProtocolStubNoReturnFunction<(FeatureState, String)> where M1.MatchedType == FeatureState, M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<(FeatureState, String)>] = [wrap(matchable: deleted) { $0.0 }, wrap(matchable: source) { $0.1 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockFeatureReceiver.self, method:
+    """
+    receive(deleted: FeatureState, source: String)
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func receiveFailure() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockFeatureReceiver.self, method:
+    """
+    receiveFailure()
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func markEnvironmentStale() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockFeatureReceiver.self, method:
+    """
+    markEnvironmentStale()
+    """, parameterMatchers: matchers))
+        }
+        
+        
+    }
+
+    public struct __VerificationProxy_FeatureReceiver: Cuckoo.VerificationProxy {
+        private let cuckoo_manager: Cuckoo.MockManager
+        private let callMatcher: Cuckoo.CallMatcher
+        private let sourceLocation: Cuckoo.SourceLocation
+    
+        public init(manager: Cuckoo.MockManager, callMatcher: Cuckoo.CallMatcher, sourceLocation: Cuckoo.SourceLocation) {
+            self.cuckoo_manager = manager
+            self.callMatcher = callMatcher
+            self.sourceLocation = sourceLocation
+        }
+    
+        
+    
+        
+        
+        
+        @discardableResult
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(features: M1, source: M2) -> Cuckoo.__DoNotUse<([FeatureState], String), Void> where M1.MatchedType == [FeatureState], M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<([FeatureState], String)>] = [wrap(matchable: features) { $0.0 }, wrap(matchable: source) { $0.1 }]
+            return cuckoo_manager.verify(
+    """
+    receive(features: [FeatureState], source: String)
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(feature: M1, source: M2) -> Cuckoo.__DoNotUse<(FeatureState, String), Void> where M1.MatchedType == FeatureState, M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<(FeatureState, String)>] = [wrap(matchable: feature) { $0.0 }, wrap(matchable: source) { $0.1 }]
+            return cuckoo_manager.verify(
+    """
+    receive(feature: FeatureState, source: String)
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(deleted: M1, source: M2) -> Cuckoo.__DoNotUse<(FeatureState, String), Void> where M1.MatchedType == FeatureState, M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<(FeatureState, String)>] = [wrap(matchable: deleted) { $0.0 }, wrap(matchable: source) { $0.1 }]
+            return cuckoo_manager.verify(
+    """
+    receive(deleted: FeatureState, source: String)
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func receiveFailure() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+    """
+    receiveFailure()
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func markEnvironmentStale() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+    """
+    markEnvironmentStale()
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+    }
+}
+
+
+public class FeatureReceiverStub: FeatureReceiver {
+    
+
+    
+
+    
+    
+    
+    
+    public func receive(features: [FeatureState], source: String)   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+    public func receive(feature: FeatureState, source: String)   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+    public func receive(deleted: FeatureState, source: String)   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+    public func receiveFailure()   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+    public func markEnvironmentStale()   {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     
@@ -9219,6 +11036,22 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
     
     
     
+     override var featureStates: [FeatureState] {
+        get {
+            return cuckoo_manager.getter("featureStates",
+                superclassCall:
+                    
+                    super.featureStates
+                    ,
+                defaultCall: __defaultImplStub!.featureStates)
+        }
+        
+    }
+    
+    
+    
+    
+    
      override var readiness: Readiness {
         get {
             return cuckoo_manager.getter("readiness",
@@ -9227,6 +11060,54 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
                     super.readiness
                     ,
                 defaultCall: __defaultImplStub!.readiness)
+        }
+        
+    }
+    
+    
+    
+    
+    
+     override var connectionFailed: Bool {
+        get {
+            return cuckoo_manager.getter("connectionFailed",
+                superclassCall:
+                    
+                    super.connectionFailed
+                    ,
+                defaultCall: __defaultImplStub!.connectionFailed)
+        }
+        
+    }
+    
+    
+    
+    
+    
+     override var environmentStale: Bool {
+        get {
+            return cuckoo_manager.getter("environmentStale",
+                superclassCall:
+                    
+                    super.environmentStale
+                    ,
+                defaultCall: __defaultImplStub!.environmentStale)
+        }
+        
+    }
+    
+    
+    
+    
+    
+     override var featuresAreForContext: Bool {
+        get {
+            return cuckoo_manager.getter("featuresAreForContext",
+                superclassCall:
+                    
+                    super.featuresAreForContext
+                    ,
+                defaultCall: __defaultImplStub!.featuresAreForContext)
         }
         
     }
@@ -9279,19 +11160,39 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
     
     
     
-     override func findInterceptor(_ key: String) -> InterceptorValue? {
+     override func findInterceptor(_ key: String, locked: Bool) -> InterceptorValue? {
         
     return cuckoo_manager.call(
     """
-    findInterceptor(_: String) -> InterceptorValue?
+    findInterceptor(_: String, locked: Bool) -> InterceptorValue?
+    """,
+            parameters: (key, locked),
+            escapingParameters: (key, locked),
+            superclassCall:
+                
+                super.findInterceptor(key, locked: locked)
+                ,
+            defaultCall: __defaultImplStub!.findInterceptor(key, locked: locked))
+        
+    }
+    
+    
+    
+    
+    
+     override func state(_ key: String) -> FeatureState? {
+        
+    return cuckoo_manager.call(
+    """
+    state(_: String) -> FeatureState?
     """,
             parameters: (key),
             escapingParameters: (key),
             superclassCall:
                 
-                super.findInterceptor(key)
+                super.state(key)
                 ,
-            defaultCall: __defaultImplStub!.findInterceptor(key))
+            defaultCall: __defaultImplStub!.state(key))
         
     }
     
@@ -9299,39 +11200,19 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
     
     
     
-     override func notReady()  {
+     override func contextChanging()  {
         
     return cuckoo_manager.call(
     """
-    notReady()
+    contextChanging()
     """,
             parameters: (),
             escapingParameters: (),
             superclassCall:
                 
-                super.notReady()
+                super.contextChanging()
                 ,
-            defaultCall: __defaultImplStub!.notReady())
-        
-    }
-    
-    
-    
-    
-    
-     override func apply(strategies: [FeatureRolloutStrategy], key: String, featureId: UUID, context: ClientContext?) -> AppliedValue {
-        
-    return cuckoo_manager.call(
-    """
-    apply(strategies: [FeatureRolloutStrategy], key: String, featureId: UUID, context: ClientContext?) -> AppliedValue
-    """,
-            parameters: (strategies, key, featureId, context),
-            escapingParameters: (strategies, key, featureId, context),
-            superclassCall:
-                
-                super.apply(strategies: strategies, key: key, featureId: featureId, context: context)
-                ,
-            defaultCall: __defaultImplStub!.apply(strategies: strategies, key: key, featureId: featureId, context: context))
+            defaultCall: __defaultImplStub!.contextChanging())
         
     }
     
@@ -9352,6 +11233,126 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
                 super.notify(status: status)
                 ,
             defaultCall: __defaultImplStub!.notify(status: status))
+        
+    }
+    
+    
+    
+    
+    
+     override func receiveFailure()  {
+        
+    return cuckoo_manager.call(
+    """
+    receiveFailure()
+    """,
+            parameters: (),
+            escapingParameters: (),
+            superclassCall:
+                
+                super.receiveFailure()
+                ,
+            defaultCall: __defaultImplStub!.receiveFailure())
+        
+    }
+    
+    
+    
+    
+    
+     override func markEnvironmentStale()  {
+        
+    return cuckoo_manager.call(
+    """
+    markEnvironmentStale()
+    """,
+            parameters: (),
+            escapingParameters: (),
+            superclassCall:
+                
+                super.markEnvironmentStale()
+                ,
+            defaultCall: __defaultImplStub!.markEnvironmentStale())
+        
+    }
+    
+    
+    
+    
+    
+     override func addReadinessListener(_ listener: @escaping (Readiness) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addReadinessListener(_: @escaping (Readiness) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                super.addReadinessListener(listener)
+                ,
+            defaultCall: __defaultImplStub!.addReadinessListener(listener))
+        
+    }
+    
+    
+    
+    
+    
+     override func addConnectionEventListener(_ listener: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addConnectionEventListener(_: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                super.addConnectionEventListener(listener)
+                ,
+            defaultCall: __defaultImplStub!.addConnectionEventListener(listener))
+        
+    }
+    
+    
+    
+    
+    
+     override func addFeaturesChangedListener(_ listener: @escaping (Set<String>) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addFeaturesChangedListener(_: @escaping (Set<String>) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                super.addFeaturesChangedListener(listener)
+                ,
+            defaultCall: __defaultImplStub!.addFeaturesChangedListener(listener))
+        
+    }
+    
+    
+    
+    
+    
+     override func addRawFeatureUpdateListener(_ listener: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener {
+        
+    return cuckoo_manager.call(
+    """
+    addRawFeatureUpdateListener(_: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener
+    """,
+            parameters: (listener),
+            escapingParameters: (listener),
+            superclassCall:
+                
+                super.addRawFeatureUpdateListener(listener)
+                ,
+            defaultCall: __defaultImplStub!.addRawFeatureUpdateListener(listener))
         
     }
     
@@ -9419,26 +11420,6 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
     
     
     
-     override func feature(_ key: String) -> RepositoryFeatureState {
-        
-    return cuckoo_manager.call(
-    """
-    feature(_: String) -> RepositoryFeatureState
-    """,
-            parameters: (key),
-            escapingParameters: (key),
-            superclassCall:
-                
-                super.feature(key)
-                ,
-            defaultCall: __defaultImplStub!.feature(key))
-        
-    }
-    
-    
-    
-    
-    
      override func empty()  {
         
     return cuckoo_manager.call(
@@ -9456,6 +11437,86 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
     }
     
     
+    
+    
+    
+     override func receive(features: [FeatureState], source: String)  {
+        
+    return cuckoo_manager.call(
+    """
+    receive(features: [FeatureState], source: String)
+    """,
+            parameters: (features, source),
+            escapingParameters: (features, source),
+            superclassCall:
+                
+                super.receive(features: features, source: source)
+                ,
+            defaultCall: __defaultImplStub!.receive(features: features, source: source))
+        
+    }
+    
+    
+    
+    
+    
+     override func receive(feature: FeatureState, source: String)  {
+        
+    return cuckoo_manager.call(
+    """
+    receive(feature: FeatureState, source: String)
+    """,
+            parameters: (feature, source),
+            escapingParameters: (feature, source),
+            superclassCall:
+                
+                super.receive(feature: feature, source: source)
+                ,
+            defaultCall: __defaultImplStub!.receive(feature: feature, source: source))
+        
+    }
+    
+    
+    
+    
+    
+     override func receive(deleted feature: FeatureState, source: String)  {
+        
+    return cuckoo_manager.call(
+    """
+    receive(deleted: FeatureState, source: String)
+    """,
+            parameters: (feature, source),
+            escapingParameters: (feature, source),
+            superclassCall:
+                
+                super.receive(deleted: feature, source: source)
+                ,
+            defaultCall: __defaultImplStub!.receive(deleted: feature, source: source))
+        
+    }
+    
+    
+    
+    
+    
+     override func feature(_ key: String) -> RepositoryFeatureState {
+        
+    return cuckoo_manager.call(
+    """
+    feature(_: String) -> RepositoryFeatureState
+    """,
+            parameters: (key),
+            escapingParameters: (key),
+            superclassCall:
+                
+                super.feature(key)
+                ,
+            defaultCall: __defaultImplStub!.feature(key))
+        
+    }
+    
+    
 
      struct __StubbingProxy_Repository: Cuckoo.StubbingProxy {
         private let cuckoo_manager: Cuckoo.MockManager
@@ -9466,8 +11527,36 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
         
         
         
+        var featureStates: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockRepository, [FeatureState]> {
+            return .init(manager: cuckoo_manager, name: "featureStates")
+        }
+        
+        
+        
+        
         var readiness: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockRepository, Readiness> {
             return .init(manager: cuckoo_manager, name: "readiness")
+        }
+        
+        
+        
+        
+        var connectionFailed: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockRepository, Bool> {
+            return .init(manager: cuckoo_manager, name: "connectionFailed")
+        }
+        
+        
+        
+        
+        var environmentStale: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockRepository, Bool> {
+            return .init(manager: cuckoo_manager, name: "environmentStale")
+        }
+        
+        
+        
+        
+        var featuresAreForContext: Cuckoo.ClassToBeStubbedReadOnlyProperty<MockRepository, Bool> {
+            return .init(manager: cuckoo_manager, name: "featuresAreForContext")
         }
         
         
@@ -9496,33 +11585,33 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
         
         
         
-        func findInterceptor<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.ClassStubFunction<(String), InterceptorValue?> where M1.MatchedType == String {
+        func findInterceptor<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(_ key: M1, locked: M2) -> Cuckoo.ClassStubFunction<(String, Bool), InterceptorValue?> where M1.MatchedType == String, M2.MatchedType == Bool {
+            let matchers: [Cuckoo.ParameterMatcher<(String, Bool)>] = [wrap(matchable: key) { $0.0 }, wrap(matchable: locked) { $0.1 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
+    """
+    findInterceptor(_: String, locked: Bool) -> InterceptorValue?
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func state<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.ClassStubFunction<(String), FeatureState?> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
             return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
     """
-    findInterceptor(_: String) -> InterceptorValue?
+    state(_: String) -> FeatureState?
     """, parameterMatchers: matchers))
         }
         
         
         
         
-        func notReady() -> Cuckoo.ClassStubNoReturnFunction<()> {
+        func contextChanging() -> Cuckoo.ClassStubNoReturnFunction<()> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
     """
-    notReady()
-    """, parameterMatchers: matchers))
-        }
-        
-        
-        
-        
-        func apply<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable, M3: Cuckoo.Matchable, M4: Cuckoo.OptionalMatchable>(strategies: M1, key: M2, featureId: M3, context: M4) -> Cuckoo.ClassStubFunction<([FeatureRolloutStrategy], String, UUID, ClientContext?), AppliedValue> where M1.MatchedType == [FeatureRolloutStrategy], M2.MatchedType == String, M3.MatchedType == UUID, M4.OptionalMatchedType == ClientContext {
-            let matchers: [Cuckoo.ParameterMatcher<([FeatureRolloutStrategy], String, UUID, ClientContext?)>] = [wrap(matchable: strategies) { $0.0 }, wrap(matchable: key) { $0.1 }, wrap(matchable: featureId) { $0.2 }, wrap(matchable: context) { $0.3 }]
-            return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
-    """
-    apply(strategies: [FeatureRolloutStrategy], key: String, featureId: UUID, context: ClientContext?) -> AppliedValue
+    contextChanging()
     """, parameterMatchers: matchers))
         }
         
@@ -9534,6 +11623,72 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
             return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
     """
     notify(status: SSEResultState?)
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func receiveFailure() -> Cuckoo.ClassStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
+    """
+    receiveFailure()
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func markEnvironmentStale() -> Cuckoo.ClassStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
+    """
+    markEnvironmentStale()
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func addReadinessListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ClassStubFunction<((Readiness) -> Void), FeatureHubListener> where M1.MatchedType == (Readiness) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Readiness) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
+    """
+    addReadinessListener(_: @escaping (Readiness) -> Void) -> FeatureHubListener
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func addConnectionEventListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ClassStubFunction<((ConnectionEvent) -> Void), FeatureHubListener> where M1.MatchedType == (ConnectionEvent) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((ConnectionEvent) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
+    """
+    addConnectionEventListener(_: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func addFeaturesChangedListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ClassStubFunction<((Set<String>) -> Void), FeatureHubListener> where M1.MatchedType == (Set<String>) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Set<String>) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
+    """
+    addFeaturesChangedListener(_: @escaping (Set<String>) -> Void) -> FeatureHubListener
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func addRawFeatureUpdateListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.ClassStubFunction<((RawFeatureUpdate) -> Void), FeatureHubListener> where M1.MatchedType == (RawFeatureUpdate) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((RawFeatureUpdate) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
+    """
+    addRawFeatureUpdateListener(_: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener
     """, parameterMatchers: matchers))
         }
         
@@ -9573,22 +11728,55 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
         
         
         
-        func feature<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.ClassStubFunction<(String), RepositoryFeatureState> where M1.MatchedType == String {
-            let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
+        func empty() -> Cuckoo.ClassStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
     """
-    feature(_: String) -> RepositoryFeatureState
+    empty()
     """, parameterMatchers: matchers))
         }
         
         
         
         
-        func empty() -> Cuckoo.ClassStubNoReturnFunction<()> {
-            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(features: M1, source: M2) -> Cuckoo.ClassStubNoReturnFunction<([FeatureState], String)> where M1.MatchedType == [FeatureState], M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<([FeatureState], String)>] = [wrap(matchable: features) { $0.0 }, wrap(matchable: source) { $0.1 }]
             return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
     """
-    empty()
+    receive(features: [FeatureState], source: String)
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(feature: M1, source: M2) -> Cuckoo.ClassStubNoReturnFunction<(FeatureState, String)> where M1.MatchedType == FeatureState, M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<(FeatureState, String)>] = [wrap(matchable: feature) { $0.0 }, wrap(matchable: source) { $0.1 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
+    """
+    receive(feature: FeatureState, source: String)
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(deleted feature: M1, source: M2) -> Cuckoo.ClassStubNoReturnFunction<(FeatureState, String)> where M1.MatchedType == FeatureState, M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<(FeatureState, String)>] = [wrap(matchable: feature) { $0.0 }, wrap(matchable: source) { $0.1 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
+    """
+    receive(deleted: FeatureState, source: String)
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func feature<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.ClassStubFunction<(String), RepositoryFeatureState> where M1.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockRepository.self, method:
+    """
+    feature(_: String) -> RepositoryFeatureState
     """, parameterMatchers: matchers))
         }
         
@@ -9609,8 +11797,36 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
         
         
         
+        var featureStates: Cuckoo.VerifyReadOnlyProperty<[FeatureState]> {
+            return .init(manager: cuckoo_manager, name: "featureStates", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
         var readiness: Cuckoo.VerifyReadOnlyProperty<Readiness> {
             return .init(manager: cuckoo_manager, name: "readiness", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        var connectionFailed: Cuckoo.VerifyReadOnlyProperty<Bool> {
+            return .init(manager: cuckoo_manager, name: "connectionFailed", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        var environmentStale: Cuckoo.VerifyReadOnlyProperty<Bool> {
+            return .init(manager: cuckoo_manager, name: "environmentStale", callMatcher: callMatcher, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        var featuresAreForContext: Cuckoo.VerifyReadOnlyProperty<Bool> {
+            return .init(manager: cuckoo_manager, name: "featuresAreForContext", callMatcher: callMatcher, sourceLocation: sourceLocation)
         }
         
         
@@ -9643,11 +11859,23 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
         
         
         @discardableResult
-        func findInterceptor<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.__DoNotUse<(String), InterceptorValue?> where M1.MatchedType == String {
+        func findInterceptor<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(_ key: M1, locked: M2) -> Cuckoo.__DoNotUse<(String, Bool), InterceptorValue?> where M1.MatchedType == String, M2.MatchedType == Bool {
+            let matchers: [Cuckoo.ParameterMatcher<(String, Bool)>] = [wrap(matchable: key) { $0.0 }, wrap(matchable: locked) { $0.1 }]
+            return cuckoo_manager.verify(
+    """
+    findInterceptor(_: String, locked: Bool) -> InterceptorValue?
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func state<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.__DoNotUse<(String), FeatureState?> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
             return cuckoo_manager.verify(
     """
-    findInterceptor(_: String) -> InterceptorValue?
+    state(_: String) -> FeatureState?
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -9655,23 +11883,11 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
         
         
         @discardableResult
-        func notReady() -> Cuckoo.__DoNotUse<(), Void> {
+        func contextChanging() -> Cuckoo.__DoNotUse<(), Void> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return cuckoo_manager.verify(
     """
-    notReady()
-    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
-        }
-        
-        
-        
-        
-        @discardableResult
-        func apply<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable, M3: Cuckoo.Matchable, M4: Cuckoo.OptionalMatchable>(strategies: M1, key: M2, featureId: M3, context: M4) -> Cuckoo.__DoNotUse<([FeatureRolloutStrategy], String, UUID, ClientContext?), AppliedValue> where M1.MatchedType == [FeatureRolloutStrategy], M2.MatchedType == String, M3.MatchedType == UUID, M4.OptionalMatchedType == ClientContext {
-            let matchers: [Cuckoo.ParameterMatcher<([FeatureRolloutStrategy], String, UUID, ClientContext?)>] = [wrap(matchable: strategies) { $0.0 }, wrap(matchable: key) { $0.1 }, wrap(matchable: featureId) { $0.2 }, wrap(matchable: context) { $0.3 }]
-            return cuckoo_manager.verify(
-    """
-    apply(strategies: [FeatureRolloutStrategy], key: String, featureId: UUID, context: ClientContext?) -> AppliedValue
+    contextChanging()
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -9684,6 +11900,78 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
             return cuckoo_manager.verify(
     """
     notify(status: SSEResultState?)
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func receiveFailure() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+    """
+    receiveFailure()
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func markEnvironmentStale() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+    """
+    markEnvironmentStale()
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func addReadinessListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((Readiness) -> Void), FeatureHubListener> where M1.MatchedType == (Readiness) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Readiness) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addReadinessListener(_: @escaping (Readiness) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func addConnectionEventListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((ConnectionEvent) -> Void), FeatureHubListener> where M1.MatchedType == (ConnectionEvent) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((ConnectionEvent) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addConnectionEventListener(_: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func addFeaturesChangedListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((Set<String>) -> Void), FeatureHubListener> where M1.MatchedType == (Set<String>) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((Set<String>) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addFeaturesChangedListener(_: @escaping (Set<String>) -> Void) -> FeatureHubListener
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func addRawFeatureUpdateListener<M1: Cuckoo.Matchable>(_ listener: M1) -> Cuckoo.__DoNotUse<((RawFeatureUpdate) -> Void), FeatureHubListener> where M1.MatchedType == (RawFeatureUpdate) -> Void {
+            let matchers: [Cuckoo.ParameterMatcher<((RawFeatureUpdate) -> Void)>] = [wrap(matchable: listener) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    addRawFeatureUpdateListener(_: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -9727,11 +12015,11 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
         
         
         @discardableResult
-        func feature<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.__DoNotUse<(String), RepositoryFeatureState> where M1.MatchedType == String {
-            let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
+        func empty() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return cuckoo_manager.verify(
     """
-    feature(_: String) -> RepositoryFeatureState
+    empty()
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -9739,11 +12027,47 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
         
         
         @discardableResult
-        func empty() -> Cuckoo.__DoNotUse<(), Void> {
-            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(features: M1, source: M2) -> Cuckoo.__DoNotUse<([FeatureState], String), Void> where M1.MatchedType == [FeatureState], M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<([FeatureState], String)>] = [wrap(matchable: features) { $0.0 }, wrap(matchable: source) { $0.1 }]
             return cuckoo_manager.verify(
     """
-    empty()
+    receive(features: [FeatureState], source: String)
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(feature: M1, source: M2) -> Cuckoo.__DoNotUse<(FeatureState, String), Void> where M1.MatchedType == FeatureState, M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<(FeatureState, String)>] = [wrap(matchable: feature) { $0.0 }, wrap(matchable: source) { $0.1 }]
+            return cuckoo_manager.verify(
+    """
+    receive(feature: FeatureState, source: String)
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func receive<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(deleted feature: M1, source: M2) -> Cuckoo.__DoNotUse<(FeatureState, String), Void> where M1.MatchedType == FeatureState, M2.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<(FeatureState, String)>] = [wrap(matchable: feature) { $0.0 }, wrap(matchable: source) { $0.1 }]
+            return cuckoo_manager.verify(
+    """
+    receive(deleted: FeatureState, source: String)
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func feature<M1: Cuckoo.Matchable>(_ key: M1) -> Cuckoo.__DoNotUse<(String), RepositoryFeatureState> where M1.MatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: key) { $0 }]
+            return cuckoo_manager.verify(
+    """
+    feature(_: String) -> RepositoryFeatureState
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -9757,9 +12081,53 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
     
     
     
+     override var featureStates: [FeatureState] {
+        get {
+            return DefaultValueRegistry.defaultValue(for: ([FeatureState]).self)
+        }
+        
+    }
+    
+    
+    
+    
+    
      override var readiness: Readiness {
         get {
             return DefaultValueRegistry.defaultValue(for: (Readiness).self)
+        }
+        
+    }
+    
+    
+    
+    
+    
+     override var connectionFailed: Bool {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (Bool).self)
+        }
+        
+    }
+    
+    
+    
+    
+    
+     override var environmentStale: Bool {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (Bool).self)
+        }
+        
+    }
+    
+    
+    
+    
+    
+     override var featuresAreForContext: Bool {
+        get {
+            return DefaultValueRegistry.defaultValue(for: (Bool).self)
         }
         
     }
@@ -9788,7 +12156,7 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
     
     
     
-     override func findInterceptor(_ key: String) -> InterceptorValue?  {
+     override func findInterceptor(_ key: String, locked: Bool) -> InterceptorValue?  {
         return DefaultValueRegistry.defaultValue(for: (InterceptorValue?).self)
     }
     
@@ -9796,16 +12164,16 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
     
     
     
-     override func notReady()   {
-        return DefaultValueRegistry.defaultValue(for: (Void).self)
+     override func state(_ key: String) -> FeatureState?  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureState?).self)
     }
     
     
     
     
     
-     override func apply(strategies: [FeatureRolloutStrategy], key: String, featureId: UUID, context: ClientContext?) -> AppliedValue  {
-        return DefaultValueRegistry.defaultValue(for: (AppliedValue).self)
+     override func contextChanging()   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     
     
@@ -9814,6 +12182,54 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
     
      override func notify(status: SSEResultState?)   {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+     override func receiveFailure()   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+     override func markEnvironmentStale()   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+     override func addReadinessListener(_ listener: @escaping (Readiness) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
+    
+    
+    
+     override func addConnectionEventListener(_ listener: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
+    
+    
+    
+     override func addFeaturesChangedListener(_ listener: @escaping (Set<String>) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
+    }
+    
+    
+    
+    
+    
+     override func addRawFeatureUpdateListener(_ listener: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener  {
+        return DefaultValueRegistry.defaultValue(for: (FeatureHubListener).self)
     }
     
     
@@ -9844,16 +12260,40 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
     
     
     
-     override func feature(_ key: String) -> RepositoryFeatureState  {
-        return DefaultValueRegistry.defaultValue(for: (RepositoryFeatureState).self)
+     override func empty()   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     
     
     
     
     
-     override func empty()   {
+     override func receive(features: [FeatureState], source: String)   {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+     override func receive(feature: FeatureState, source: String)   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+     override func receive(deleted feature: FeatureState, source: String)   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+     override func feature(_ key: String) -> RepositoryFeatureState  {
+        return DefaultValueRegistry.defaultValue(for: (RepositoryFeatureState).self)
     }
     
     
@@ -9863,7 +12303,7 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
 
 
 
-// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/internal/internal_usebase_edge.swift at 2023-03-18 05:08:11 +0000
+// MARK: - Mocks generated from file: Sources/featurehub_swift_sdk/internal/internal_usebase_edge.swift at 2026-12-22 07:45:59 +0000
 
 ///
 /// FeatureHub: Usage based edge. This service holds an update interval
@@ -9876,7 +12316,7 @@ public class FeatureValueInterceptorStub: FeatureValueInterceptor {
 import Cuckoo
 @testable import featurehub_swift_sdk
 
-import CryptoKit
+import AnyCodable
 import Foundation
 
 
@@ -9910,19 +12350,19 @@ import Foundation
     
     
     
-     func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?) async -> Response<[FeatureEnvironmentCollection]>? {
+     func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>? {
         
     return await cuckoo_manager.call(
     """
-    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?) async -> Response<[FeatureEnvironmentCollection]>?
+    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>?
     """,
-            parameters: (apiKeys, contextSha, etag),
-            escapingParameters: (apiKeys, contextSha, etag),
+            parameters: (apiKeys, contextSha, etag, header),
+            escapingParameters: (apiKeys, contextSha, etag, header),
             superclassCall:
                 
                 Cuckoo.MockManager.crashOnProtocolSuperclassCall()
                 ,
-            defaultCall: await __defaultImplStub!.getFeatureStates(apiKeys: apiKeys, contextSha: contextSha, etag: etag))
+            defaultCall: await __defaultImplStub!.getFeatureStates(apiKeys: apiKeys, contextSha: contextSha, etag: etag, header: header))
         
     }
     
@@ -9938,11 +12378,11 @@ import Foundation
         
         
         
-        func getFeatureStates<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable>(apiKeys: M1, contextSha: M2, etag: M3) -> Cuckoo.ProtocolStubFunction<([String], String?, String?), Response<[FeatureEnvironmentCollection]>?> where M1.MatchedType == [String], M2.OptionalMatchedType == String, M3.OptionalMatchedType == String {
-            let matchers: [Cuckoo.ParameterMatcher<([String], String?, String?)>] = [wrap(matchable: apiKeys) { $0.0 }, wrap(matchable: contextSha) { $0.1 }, wrap(matchable: etag) { $0.2 }]
+        func getFeatureStates<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.OptionalMatchable>(apiKeys: M1, contextSha: M2, etag: M3, header: M4) -> Cuckoo.ProtocolStubFunction<([String], String?, String?, String?), Response<[FeatureEnvironmentCollection]>?> where M1.MatchedType == [String], M2.OptionalMatchedType == String, M3.OptionalMatchedType == String, M4.OptionalMatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<([String], String?, String?, String?)>] = [wrap(matchable: apiKeys) { $0.0 }, wrap(matchable: contextSha) { $0.1 }, wrap(matchable: etag) { $0.2 }, wrap(matchable: header) { $0.3 }]
             return .init(stub: cuckoo_manager.createStub(for: MockFeatureRequestor.self, method:
     """
-    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?) async -> Response<[FeatureEnvironmentCollection]>?
+    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>?
     """, parameterMatchers: matchers))
         }
         
@@ -9966,11 +12406,11 @@ import Foundation
         
         
         @discardableResult
-        func getFeatureStates<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable>(apiKeys: M1, contextSha: M2, etag: M3) -> Cuckoo.__DoNotUse<([String], String?, String?), Response<[FeatureEnvironmentCollection]>?> where M1.MatchedType == [String], M2.OptionalMatchedType == String, M3.OptionalMatchedType == String {
-            let matchers: [Cuckoo.ParameterMatcher<([String], String?, String?)>] = [wrap(matchable: apiKeys) { $0.0 }, wrap(matchable: contextSha) { $0.1 }, wrap(matchable: etag) { $0.2 }]
+        func getFeatureStates<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.OptionalMatchable>(apiKeys: M1, contextSha: M2, etag: M3, header: M4) -> Cuckoo.__DoNotUse<([String], String?, String?, String?), Response<[FeatureEnvironmentCollection]>?> where M1.MatchedType == [String], M2.OptionalMatchedType == String, M3.OptionalMatchedType == String, M4.OptionalMatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<([String], String?, String?, String?)>] = [wrap(matchable: apiKeys) { $0.0 }, wrap(matchable: contextSha) { $0.1 }, wrap(matchable: etag) { $0.2 }, wrap(matchable: header) { $0.3 }]
             return cuckoo_manager.verify(
     """
-    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?) async -> Response<[FeatureEnvironmentCollection]>?
+    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>?
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -9988,8 +12428,299 @@ import Foundation
     
     
     
-     func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?) async -> Response<[FeatureEnvironmentCollection]>?  {
+     func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>?  {
         return DefaultValueRegistry.defaultValue(for: (Response<[FeatureEnvironmentCollection]>?).self)
+    }
+    
+    
+}
+
+
+
+
+
+
+
+
+
+
+ class MockContextFeatureRequestor: ContextFeatureRequestor, Cuckoo.ProtocolMock {
+    
+     typealias MocksType = ContextFeatureRequestor
+    
+     typealias Stubbing = __StubbingProxy_ContextFeatureRequestor
+     typealias Verification = __VerificationProxy_ContextFeatureRequestor
+
+     let cuckoo_manager = Cuckoo.MockManager.preconfiguredManager ?? Cuckoo.MockManager(hasParent: false)
+
+    
+    private var __defaultImplStub: ContextFeatureRequestor?
+
+     func enableDefaultImplementation(_ stub: ContextFeatureRequestor) {
+        __defaultImplStub = stub
+        cuckoo_manager.enableDefaultStubImplementation()
+    }
+    
+
+    
+
+    
+
+    
+    
+    
+    
+     func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?, attributes: [String: [String]]) async -> Response<[FeatureEnvironmentCollection]>? {
+        
+    return await cuckoo_manager.call(
+    """
+    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?, attributes: [String: [String]]) async -> Response<[FeatureEnvironmentCollection]>?
+    """,
+            parameters: (apiKeys, contextSha, etag, header, attributes),
+            escapingParameters: (apiKeys, contextSha, etag, header, attributes),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: await __defaultImplStub!.getFeatureStates(apiKeys: apiKeys, contextSha: contextSha, etag: etag, header: header, attributes: attributes))
+        
+    }
+    
+    
+    
+    
+    
+     func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>? {
+        
+    return await cuckoo_manager.call(
+    """
+    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>?
+    """,
+            parameters: (apiKeys, contextSha, etag, header),
+            escapingParameters: (apiKeys, contextSha, etag, header),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: await __defaultImplStub!.getFeatureStates(apiKeys: apiKeys, contextSha: contextSha, etag: etag, header: header))
+        
+    }
+    
+    
+
+     struct __StubbingProxy_ContextFeatureRequestor: Cuckoo.StubbingProxy {
+        private let cuckoo_manager: Cuckoo.MockManager
+    
+         init(manager: Cuckoo.MockManager) {
+            self.cuckoo_manager = manager
+        }
+        
+        
+        
+        
+        func getFeatureStates<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.OptionalMatchable, M5: Cuckoo.Matchable>(apiKeys: M1, contextSha: M2, etag: M3, header: M4, attributes: M5) -> Cuckoo.ProtocolStubFunction<([String], String?, String?, String?, [String: [String]]), Response<[FeatureEnvironmentCollection]>?> where M1.MatchedType == [String], M2.OptionalMatchedType == String, M3.OptionalMatchedType == String, M4.OptionalMatchedType == String, M5.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<([String], String?, String?, String?, [String: [String]])>] = [wrap(matchable: apiKeys) { $0.0 }, wrap(matchable: contextSha) { $0.1 }, wrap(matchable: etag) { $0.2 }, wrap(matchable: header) { $0.3 }, wrap(matchable: attributes) { $0.4 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockContextFeatureRequestor.self, method:
+    """
+    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?, attributes: [String: [String]]) async -> Response<[FeatureEnvironmentCollection]>?
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func getFeatureStates<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.OptionalMatchable>(apiKeys: M1, contextSha: M2, etag: M3, header: M4) -> Cuckoo.ProtocolStubFunction<([String], String?, String?, String?), Response<[FeatureEnvironmentCollection]>?> where M1.MatchedType == [String], M2.OptionalMatchedType == String, M3.OptionalMatchedType == String, M4.OptionalMatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<([String], String?, String?, String?)>] = [wrap(matchable: apiKeys) { $0.0 }, wrap(matchable: contextSha) { $0.1 }, wrap(matchable: etag) { $0.2 }, wrap(matchable: header) { $0.3 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockContextFeatureRequestor.self, method:
+    """
+    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>?
+    """, parameterMatchers: matchers))
+        }
+        
+        
+    }
+
+     struct __VerificationProxy_ContextFeatureRequestor: Cuckoo.VerificationProxy {
+        private let cuckoo_manager: Cuckoo.MockManager
+        private let callMatcher: Cuckoo.CallMatcher
+        private let sourceLocation: Cuckoo.SourceLocation
+    
+         init(manager: Cuckoo.MockManager, callMatcher: Cuckoo.CallMatcher, sourceLocation: Cuckoo.SourceLocation) {
+            self.cuckoo_manager = manager
+            self.callMatcher = callMatcher
+            self.sourceLocation = sourceLocation
+        }
+    
+        
+    
+        
+        
+        
+        @discardableResult
+        func getFeatureStates<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.OptionalMatchable, M5: Cuckoo.Matchable>(apiKeys: M1, contextSha: M2, etag: M3, header: M4, attributes: M5) -> Cuckoo.__DoNotUse<([String], String?, String?, String?, [String: [String]]), Response<[FeatureEnvironmentCollection]>?> where M1.MatchedType == [String], M2.OptionalMatchedType == String, M3.OptionalMatchedType == String, M4.OptionalMatchedType == String, M5.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<([String], String?, String?, String?, [String: [String]])>] = [wrap(matchable: apiKeys) { $0.0 }, wrap(matchable: contextSha) { $0.1 }, wrap(matchable: etag) { $0.2 }, wrap(matchable: header) { $0.3 }, wrap(matchable: attributes) { $0.4 }]
+            return cuckoo_manager.verify(
+    """
+    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?, attributes: [String: [String]]) async -> Response<[FeatureEnvironmentCollection]>?
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func getFeatureStates<M1: Cuckoo.Matchable, M2: Cuckoo.OptionalMatchable, M3: Cuckoo.OptionalMatchable, M4: Cuckoo.OptionalMatchable>(apiKeys: M1, contextSha: M2, etag: M3, header: M4) -> Cuckoo.__DoNotUse<([String], String?, String?, String?), Response<[FeatureEnvironmentCollection]>?> where M1.MatchedType == [String], M2.OptionalMatchedType == String, M3.OptionalMatchedType == String, M4.OptionalMatchedType == String {
+            let matchers: [Cuckoo.ParameterMatcher<([String], String?, String?, String?)>] = [wrap(matchable: apiKeys) { $0.0 }, wrap(matchable: contextSha) { $0.1 }, wrap(matchable: etag) { $0.2 }, wrap(matchable: header) { $0.3 }]
+            return cuckoo_manager.verify(
+    """
+    getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>?
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+    }
+}
+
+
+ class ContextFeatureRequestorStub: ContextFeatureRequestor {
+    
+
+    
+
+    
+    
+    
+    
+     func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?, attributes: [String: [String]]) async -> Response<[FeatureEnvironmentCollection]>?  {
+        return DefaultValueRegistry.defaultValue(for: (Response<[FeatureEnvironmentCollection]>?).self)
+    }
+    
+    
+    
+    
+    
+     func getFeatureStates(apiKeys: [String], contextSha: String?, etag: String?, header: String?) async -> Response<[FeatureEnvironmentCollection]>?  {
+        return DefaultValueRegistry.defaultValue(for: (Response<[FeatureEnvironmentCollection]>?).self)
+    }
+    
+    
+}
+
+
+
+
+
+
+
+
+
+
+ class MockContextChangeAware: ContextChangeAware, Cuckoo.ProtocolMock {
+    
+     typealias MocksType = ContextChangeAware
+    
+     typealias Stubbing = __StubbingProxy_ContextChangeAware
+     typealias Verification = __VerificationProxy_ContextChangeAware
+
+     let cuckoo_manager = Cuckoo.MockManager.preconfiguredManager ?? Cuckoo.MockManager(hasParent: false)
+
+    
+    private var __defaultImplStub: ContextChangeAware?
+
+     func enableDefaultImplementation(_ stub: ContextChangeAware) {
+        __defaultImplStub = stub
+        cuckoo_manager.enableDefaultStubImplementation()
+    }
+    
+
+    
+
+    
+
+    
+    
+    
+    
+     func contextChangeQueued()  {
+        
+    return cuckoo_manager.call(
+    """
+    contextChangeQueued()
+    """,
+            parameters: (),
+            escapingParameters: (),
+            superclassCall:
+                
+                Cuckoo.MockManager.crashOnProtocolSuperclassCall()
+                ,
+            defaultCall: __defaultImplStub!.contextChangeQueued())
+        
+    }
+    
+    
+
+     struct __StubbingProxy_ContextChangeAware: Cuckoo.StubbingProxy {
+        private let cuckoo_manager: Cuckoo.MockManager
+    
+         init(manager: Cuckoo.MockManager) {
+            self.cuckoo_manager = manager
+        }
+        
+        
+        
+        
+        func contextChangeQueued() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockContextChangeAware.self, method:
+    """
+    contextChangeQueued()
+    """, parameterMatchers: matchers))
+        }
+        
+        
+    }
+
+     struct __VerificationProxy_ContextChangeAware: Cuckoo.VerificationProxy {
+        private let cuckoo_manager: Cuckoo.MockManager
+        private let callMatcher: Cuckoo.CallMatcher
+        private let sourceLocation: Cuckoo.SourceLocation
+    
+         init(manager: Cuckoo.MockManager, callMatcher: Cuckoo.CallMatcher, sourceLocation: Cuckoo.SourceLocation) {
+            self.cuckoo_manager = manager
+            self.callMatcher = callMatcher
+            self.sourceLocation = sourceLocation
+        }
+    
+        
+    
+        
+        
+        
+        @discardableResult
+        func contextChangeQueued() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+    """
+    contextChangeQueued()
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+    }
+}
+
+
+ class ContextChangeAwareStub: ContextChangeAware {
+    
+
+    
+
+    
+    
+    
+    
+     func contextChangeQueued()   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     
     
@@ -10356,6 +13087,26 @@ import Foundation
     
     
     
+     override func contextChangeQueued()  {
+        
+    return cuckoo_manager.call(
+    """
+    contextChangeQueued()
+    """,
+            parameters: (),
+            escapingParameters: (),
+            superclassCall:
+                
+                super.contextChangeQueued()
+                ,
+            defaultCall: __defaultImplStub!.contextChangeQueued())
+        
+    }
+    
+    
+    
+    
+    
      override func context_change(_ newHeader: String) async {
         
     return await cuckoo_manager.call(
@@ -10369,6 +13120,26 @@ import Foundation
                 await super.context_change(newHeader)
                 ,
             defaultCall: await __defaultImplStub!.context_change(newHeader))
+        
+    }
+    
+    
+    
+    
+    
+     override func context_change(_ newHeader: String, attributes: [String: [String]]) async {
+        
+    return await cuckoo_manager.call(
+    """
+    context_change(_: String, attributes: [String: [String]]) async
+    """,
+            parameters: (newHeader, attributes),
+            escapingParameters: (newHeader, attributes),
+            superclassCall:
+                
+                await super.context_change(newHeader, attributes: attributes)
+                ,
+            defaultCall: await __defaultImplStub!.context_change(newHeader, attributes: attributes))
         
     }
     
@@ -10514,11 +13285,33 @@ import Foundation
         
         
         
+        func contextChangeQueued() -> Cuckoo.ClassStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockUseBasedEdge.self, method:
+    """
+    contextChangeQueued()
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
         func context_change<M1: Cuckoo.Matchable>(_ newHeader: M1) -> Cuckoo.ClassStubNoReturnFunction<(String)> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: newHeader) { $0 }]
             return .init(stub: cuckoo_manager.createStub(for: MockUseBasedEdge.self, method:
     """
     context_change(_: String) async
+    """, parameterMatchers: matchers))
+        }
+        
+        
+        
+        
+        func context_change<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(_ newHeader: M1, attributes: M2) -> Cuckoo.ClassStubNoReturnFunction<(String, [String: [String]])> where M1.MatchedType == String, M2.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<(String, [String: [String]])>] = [wrap(matchable: newHeader) { $0.0 }, wrap(matchable: attributes) { $0.1 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockUseBasedEdge.self, method:
+    """
+    context_change(_: String, attributes: [String: [String]]) async
     """, parameterMatchers: matchers))
         }
         
@@ -10666,11 +13459,35 @@ import Foundation
         
         
         @discardableResult
+        func contextChangeQueued() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+    """
+    contextChangeQueued()
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
         func context_change<M1: Cuckoo.Matchable>(_ newHeader: M1) -> Cuckoo.__DoNotUse<(String), Void> where M1.MatchedType == String {
             let matchers: [Cuckoo.ParameterMatcher<(String)>] = [wrap(matchable: newHeader) { $0 }]
             return cuckoo_manager.verify(
     """
     context_change(_: String) async
+    """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+        
+        
+        
+        
+        @discardableResult
+        func context_change<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(_ newHeader: M1, attributes: M2) -> Cuckoo.__DoNotUse<(String, [String: [String]]), Void> where M1.MatchedType == String, M2.MatchedType == [String: [String]] {
+            let matchers: [Cuckoo.ParameterMatcher<(String, [String: [String]])>] = [wrap(matchable: newHeader) { $0.0 }, wrap(matchable: attributes) { $0.1 }]
+            return cuckoo_manager.verify(
+    """
+    context_change(_: String, attributes: [String: [String]]) async
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -10863,7 +13680,23 @@ import Foundation
     
     
     
+     override func contextChangeQueued()   {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
      override func context_change(_ newHeader: String) async  {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    
+    
+    
+    
+     override func context_change(_ newHeader: String, attributes: [String: [String]]) async  {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     

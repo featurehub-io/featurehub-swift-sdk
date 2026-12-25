@@ -21,6 +21,9 @@ public struct FeatureRolloutStrategy: Codable, JSONEncodable, Hashable {
     /** when we attach the RolloutStrategy for Dacha or SSE this lets us push the value out. Only visible in SDK and SSE Edge. */
     public var value: AnyCodable?
     public var attributes: [FeatureRolloutStrategyAttribute]?
+    // attributes whose type or conditional is newer than this SDK. The strategy can't match because of them,
+    // and they are kept so that it still can't after it has been stored.
+    internal private(set) var unknownAttributes: [AnyCodable] = []
 
     public init(id: String, percentage: Int? = nil, percentageAttributes: [String]? = nil, value: AnyCodable? = nil, attributes: [FeatureRolloutStrategyAttribute]? = nil) {
         self.id = id
@@ -38,6 +41,29 @@ public struct FeatureRolloutStrategy: Codable, JSONEncodable, Hashable {
         case attributes
     }
 
+    // Decodable protocol methods
+
+    private struct Attribute: Decodable {
+        let known: FeatureRolloutStrategyAttribute?
+        let raw: AnyCodable
+
+        init(from decoder: Decoder) throws {
+            raw = try AnyCodable(from: decoder)
+            known = try? FeatureRolloutStrategyAttribute(from: decoder)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        percentage = try container.decodeIfPresent(Int.self, forKey: .percentage)
+        percentageAttributes = try container.decodeIfPresent([String].self, forKey: .percentageAttributes)
+        value = try container.decodeIfPresent(AnyCodable.self, forKey: .value)
+        let all = try container.decodeIfPresent([Attribute].self, forKey: .attributes)
+        attributes = all?.compactMap { $0.known }
+        unknownAttributes = all?.filter { $0.known == nil }.map { $0.raw } ?? []
+    }
+
     // Encodable protocol methods
 
     public func encode(to encoder: Encoder) throws {
@@ -46,7 +72,13 @@ public struct FeatureRolloutStrategy: Codable, JSONEncodable, Hashable {
         try container.encodeIfPresent(percentage, forKey: .percentage)
         try container.encodeIfPresent(percentageAttributes, forKey: .percentageAttributes)
         try container.encodeIfPresent(value, forKey: .value)
-        try container.encodeIfPresent(attributes, forKey: .attributes)
+        if unknownAttributes.isEmpty {
+            try container.encodeIfPresent(attributes, forKey: .attributes)
+        } else {
+            var all = container.nestedUnkeyedContainer(forKey: .attributes)
+            try all.encode(contentsOf: attributes ?? [])
+            try all.encode(contentsOf: unknownAttributes)
+        }
     }
 }
 

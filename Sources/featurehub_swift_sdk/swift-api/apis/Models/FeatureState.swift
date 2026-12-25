@@ -12,7 +12,14 @@ import AnyCodable
 
 public struct FeatureState: Codable, JSONEncodable, Hashable {
 
-    public var id: UUID
+    /** the id as a UUID. FeatureHub's ids are UUIDs, one from elsewhere (a store, or your own server) that isn't has a UUID made from it: see featureId */
+    public var id: UUID {
+        didSet {
+            if id != oldValue {
+                originalId = nil
+            }
+        }
+    }
     public var key: String
     /** Is this feature locked. Usually this doesn't matter because the value is the value, but for FeatureInterceptors it can matter. */
     public var l: Bool?
@@ -24,6 +31,17 @@ public struct FeatureState: Codable, JSONEncodable, Hashable {
     /** This field is filled in from the client side in the GET api as the GET api is able to request multiple environments. It is never passed from the server, as an array of feature states is wrapped in an environment. */
     public var environmentId: UUID?
     public var strategies: [FeatureRolloutStrategy]?
+    /** the id of the strategy that supplied the value, when the server evaluated the feature */
+    public var v: String?
+    /** the feature's properties, configured by a System Operator */
+    public var fp: [String: String]?
+    // the id exactly as it was received, when that isn't what the UUID would be written as
+    private var originalId: String?
+
+    /** the id as FeatureHub wrote it */
+    public var featureId: String {
+        originalId ?? id.uuidString.lowercased()
+    }
 
     public init(id: UUID, key: String, l: Bool? = nil, version: Int64? = nil, type: FeatureValueType? = nil, value: AnyCodable? = nil, environmentId: UUID? = nil, strategies: [FeatureRolloutStrategy]? = nil) {
         self.id = id
@@ -36,6 +54,16 @@ public struct FeatureState: Codable, JSONEncodable, Hashable {
         self.strategies = strategies
     }
 
+    /** for features whose id isn't a UUID */
+    public init(featureId: String, key: String, l: Bool? = nil, version: Int64? = nil, type: FeatureValueType? = nil, value: AnyCodable? = nil, environmentId: UUID? = nil, strategies: [FeatureRolloutStrategy]? = nil, v: String? = nil, fp: [String: String]? = nil) {
+        self.init(id: UUID(featureHubId: featureId), key: key, l: l, version: version, type: type, value: value, environmentId: environmentId, strategies: strategies)
+        self.v = v
+        self.fp = fp
+        if id.uuidString.lowercased() != featureId {
+            originalId = featureId
+        }
+    }
+
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case id
         case key
@@ -45,13 +73,38 @@ public struct FeatureState: Codable, JSONEncodable, Hashable {
         case value
         case environmentId
         case strategies
+        case v
+        case fp
+    }
+
+    // Decodable protocol methods
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        var version: Int64?
+        if let number = try container.decodeIfPresent(Double.self, forKey: .version) {
+            // a fraction is dropped. Int64(exactly:) would lose one, and Int64(_:) traps if it doesn't fit
+            version = (try? container.decode(Int64.self, forKey: .version)) ?? Int64(exactly: number.rounded(.towardZero))
+        }
+
+        self.init(
+            featureId: try container.decode(String.self, forKey: .id),
+            key: try container.decode(String.self, forKey: .key),
+            l: try container.decodeIfPresent(Bool.self, forKey: .l),
+            version: version,
+            type: try container.decodeIfPresent(FeatureValueType.self, forKey: .type),
+            value: try container.decodeIfPresent(AnyCodable.self, forKey: .value),
+            environmentId: try container.decodeIfPresent(String.self, forKey: .environmentId).map { UUID(featureHubId: $0) },
+            strategies: try container.decodeIfPresent([FeatureRolloutStrategy].self, forKey: .strategies),
+            v: try container.decodeIfPresent(String.self, forKey: .v),
+            fp: try container.decodeIfPresent([String: String].self, forKey: .fp))
     }
 
     // Encodable protocol methods
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(id, forKey: .id)
+        try container.encode(featureId, forKey: .id)
         try container.encode(key, forKey: .key)
         try container.encodeIfPresent(l, forKey: .l)
         try container.encodeIfPresent(version, forKey: .version)
@@ -59,6 +112,8 @@ public struct FeatureState: Codable, JSONEncodable, Hashable {
         try container.encodeIfPresent(value, forKey: .value)
         try container.encodeIfPresent(environmentId, forKey: .environmentId)
         try container.encodeIfPresent(strategies, forKey: .strategies)
+        try container.encodeIfPresent(v, forKey: .v)
+        try container.encodeIfPresent(fp, forKey: .fp)
     }
 }
 
