@@ -32,11 +32,11 @@ final class RequestorTests: QuickSpec {
       }
 
       it("sends its own etag and context, whatever the application's headers are") {
-        OpenAPIClientAPI.customHeaders["x-featurehub"] = "userkey=someone-else"
+        OpenAPIClientAPI.customHeaders["x-featurehub"] = "plan=old"
         OpenAPIClientAPI.customHeaders["x-global"] = "chago"
 
         let mine = request("http://edge.example.com", etag: "1234", header: "userkey=ling",
-          headers: ["IF-NONE-MATCH": "someone-elses-etag", "x-gateway": "fiona"])
+          headers: ["IF-NONE-MATCH": "old-etag", "x-gateway": "fiona"])
         expect(mine.value(forHTTPHeaderField: "x-featurehub")) == "userkey=ling"
         expect(mine.value(forHTTPHeaderField: "if-none-match")) == "1234"
         expect(mine.value(forHTTPHeaderField: "x-gateway")) == "fiona"

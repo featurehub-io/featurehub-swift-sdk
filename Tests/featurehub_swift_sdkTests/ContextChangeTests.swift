@@ -46,7 +46,7 @@ final class ContextChangeTests: QuickSpec {
       it("waits for an earlier build of the same context to reach the edge") {
         let slowEdge = SlowEdge()
         let ctx = ServerEvalFeatureContext(Repository(), slowEdge)
-        ctx.user("a")
+        ctx.user("ling").attribute("plan", "a")
 
         let first = Task { await ctx.build() } // like the build start() kicks off
         await eventually { slowEdge.started == 1 }
@@ -61,7 +61,7 @@ final class ContextChangeTests: QuickSpec {
       it("doesn't report ready until the new context's features have arrived") {
         let ctx = ServerEvalFeatureContext(repo, edge)
         requestor.respond = { call in
-          call.header == "userkey=b" ? ScriptedRequestor.features("for-b") : ScriptedRequestor.features("for-old-context")
+          call.header == "plan=b,userkey=ling" ? ScriptedRequestor.features("for-b") : ScriptedRequestor.features("for-old-context")
         }
 
         // a poll for the old context is in flight when the context changes
@@ -70,7 +70,7 @@ final class ContextChangeTests: QuickSpec {
         await eventually { requestor.waiting == 1 }
 
         requestor.hold = false
-        ctx.user("b")
+        ctx.user("ling").attribute("plan", "b")
         await ctx.build()
         expect(repo.readiness) == .ready
         expect(repo.feature("for-b").exists) == true
@@ -104,8 +104,8 @@ final class ContextChangeTests: QuickSpec {
         await edge.poll() // e.g. from a feature being used
         expect(requestor.calls.count) == 0
 
-        await edge.context_change("userkey=b")
-        expect(requestor.calls.map { $0.header }) == ["userkey=b"]
+        await edge.context_change("plan=b,userkey=ling")
+        expect(requestor.calls.map { $0.header }) == ["plan=b,userkey=ling"]
         expect(repo.readiness) == .ready
       }
 
@@ -114,14 +114,14 @@ final class ContextChangeTests: QuickSpec {
         edge.contextChangeQueued()
         edge.contextChangeQueued()
 
-        await edge.context_change("userkey=b")
-        await edge.context_change("userkey=c")
-        expect(requestor.calls.map { $0.header }) == ["userkey=c"]
+        await edge.context_change("plan=b,userkey=ling")
+        await edge.context_change("plan=c,userkey=ling")
+        expect(requestor.calls.map { $0.header }) == ["plan=c,userkey=ling"]
       }
 
       it("still makes a request when the header is the one the edge already has") {
         requestor.respond = { _ in ScriptedRequestor.features("f", etag: "etag-for-a") }
-        await edge.context_change("userkey=a")
+        await edge.context_change("plan=a,userkey=ling")
 
         // a poll for the same context is in flight when the change is queued, so its answer is discarded
         edge.ensureCacheExpired()
@@ -136,7 +136,7 @@ final class ContextChangeTests: QuickSpec {
         expect(repo.readiness) == .stalled
 
         requestor.hold = false
-        await edge.context_change("userkey=a")
+        await edge.context_change("plan=a,userkey=ling")
         expect(requestor.calls.count) == 3
         // without the etag, so we get the features back rather than a 304
         expect(requestor.calls.last?.etag).to(beNil())
@@ -148,14 +148,14 @@ final class ContextChangeTests: QuickSpec {
       it("no longer has the features the previous context had that the new one doesn't") {
         let ctx = ServerEvalFeatureContext(repo, edge)
         requestor.respond = { call in
-          call.header == "userkey=a" ? ScriptedRequestor.features("x", "y") : ScriptedRequestor.features("y")
+          call.header == "plan=a,userkey=ling" ? ScriptedRequestor.features("x", "y") : ScriptedRequestor.features("y")
         }
 
-        ctx.user("a")
+        ctx.user("ling").attribute("plan", "a")
         await ctx.build()
         expect(ctx.feature("x").enabled) == true
 
-        ctx.user("b")
+        ctx.user("ling").attribute("plan", "b")
         await ctx.build()
         expect(ctx.feature("x").exists) == false
         expect(ctx.feature("x").enabled) == false
@@ -167,7 +167,7 @@ final class ContextChangeTests: QuickSpec {
       it("isn't held up by a poll that starts while it is being made") {
         requestor.respond = { _ in ScriptedRequestor.features("f") }
         requestor.hold = true
-        let change = Task { await edge.context_change("userkey=b") }
+        let change = Task { await edge.context_change("plan=b,userkey=ling") }
         await eventually { requestor.waiting == 1 }
 
         await edge.poll() // the request is already the context change's, so this does nothing
@@ -180,17 +180,17 @@ final class ContextChangeTests: QuickSpec {
 
       it("doesn't send the old context's etag") {
         requestor.respond = { _ in ScriptedRequestor.features("f", etag: "etag-for-a") }
-        await edge.context_change("userkey=a")
+        await edge.context_change("plan=a,userkey=ling")
         expect(edge.etag) == "etag-for-a"
 
-        await edge.context_change("userkey=b")
-        expect(requestor.calls.last?.header) == "userkey=b"
+        await edge.context_change("plan=b,userkey=ling")
+        expect(requestor.calls.last?.header) == "plan=b,userkey=ling"
         expect(requestor.calls.last?.etag).to(beNil())
       }
 
       it("still sends the etag when polling the same context again") {
         requestor.respond = { _ in ScriptedRequestor.features("f", etag: "etag-for-a") }
-        await edge.context_change("userkey=a")
+        await edge.context_change("plan=a,userkey=ling")
 
         edge.ensureCacheExpired()
         await edge.poll()
@@ -214,22 +214,22 @@ final class ContextLabelTests: XCTestCase {
 
   func testFeaturesThatArriveAsTheContextChangesAreTheOldContexts() async {
     let repo = Repository()
-    func who(_ name: String) -> FeatureState { FeatureState(featureId: "1", key: "who", version: 1, type: .string, value: .init(name)) }
+    func who(_ plan: String) -> FeatureState { FeatureState(featureId: "1", key: "who", version: 1, type: .string, value: .init(plan)) }
     let edge = LastMoment(repo)
     let context = ServerEvalFeatureContext(repo, edge)
-    context.user("ling")
+    context.user("ling").attribute("plan", "always-wonder")
     _ = context.queueContextChange()
-    repo.updateFeatures([who("ling")])
-    context.user("orm")
+    repo.updateFeatures([who("always-wonder")])
+    context.user("ling").attribute("plan", "keep-silent")
     _ = context.queueContextChange()
-    XCTAssertEqual(context.held("who", repo).header, "userkey=ling")
+    XCTAssertEqual(context.held("who", repo).header, "plan=always-wonder,userkey=ling")
 
-    edge.onQueued = { repo.updateFeatures([who("orm")]) }
-    context.user("fiona")
+    edge.onQueued = { repo.updateFeatures([who("keep-silent")]) }
+    context.user("ling").attribute("plan", "char-siu")
     _ = context.queueContextChange()
     let held = context.held("who", repo)
-    XCTAssertEqual(held.state?.value, "orm")
-    XCTAssertEqual(held.header, "userkey=orm")
+    XCTAssertEqual(held.state?.value, "keep-silent")
+    XCTAssertEqual(held.header, "plan=keep-silent,userkey=ling")
     XCTAssertEqual(held.readiness, .stalled)
   }
 }

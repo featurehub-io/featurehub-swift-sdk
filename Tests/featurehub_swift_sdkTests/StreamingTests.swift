@@ -1,7 +1,7 @@
 import AnyCodable
 import Foundation
 import XCTest
-@testable import featurehub_swift_sdk
+@testable @_spi(FeatureHub) import featurehub_swift_sdk
 
 final class StreamingTests: XCTestCase {
   // so that a connection which works doesn't have to last for 10 seconds
@@ -148,13 +148,13 @@ final class StreamingTests: XCTestCase {
       exchange.event("features", "[\(feature("who", "\"\(request.headers["x-featurehub"] ?? "")\""))]", id: "1")
     }
     let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"]).streaming()
-    let ctx = await config.newContext().user("ling").build()
-    XCTAssertEqual(ctx.string("who"), "userkey=ling")
-    await ctx.user("orm").build()
-    XCTAssertEqual(ctx.string("who"), "userkey=orm")
+    let ctx = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+    XCTAssertEqual(ctx.string("who"), "plan=always-wonder,userkey=ling")
+    await ctx.user("ling").attribute("plan", "keep-silent").build()
+    XCTAssertEqual(ctx.string("who"), "plan=keep-silent,userkey=ling")
     XCTAssertEqual(ctx.readiness, .ready)
     XCTAssertEqual(server.requests.map { $0.headers["last-event-id"] }, [nil, nil])
-    XCTAssertEqual(server.requests[1].target, "/features/default/uni/ling?contextSha=\(EvaluationAttributes.contextSha("userkey=orm"))&sdk_version=2")
+    XCTAssertEqual(server.requests[1].target, "/features/default/uni/ling?contextSha=\(EvaluationAttributes.contextSha("plan=keep-silent,userkey=ling"))&sdk_version=2")
     config.close()
   }
 
@@ -343,26 +343,36 @@ final class StreamingTests: XCTestCase {
   }
 
   /// the context changed before the old one was rejected, which says nothing about the new one
-  func testARejectionOfTheOldContextIsNotOneOfTheNew() async throws {
-    let server = try TestServer { request, _, exchange in
-      if request.headers["x-featurehub"] == "userkey=ling" {
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { exchange.respond(400) }
-      } else {
-        exchange.stream()
-        exchange.event("features", "[\(feature("who", "\"orm\""))]")
+  func testTheEndOfTheOldContextIsNotThatOfTheNew() async throws {
+    for answer in ["403", "failure", "edge.stale"] {
+      let late = OneShot()
+      let server = try TestServer { request, _, exchange in
+        if request.headers["x-featurehub"] == "plan=always-wonder,userkey=ling" {
+          Task {
+            await late.wait()
+            if answer == "403" { return exchange.respond(403) }
+            exchange.stream()
+            answer == "failure" ? exchange.event("failure") : exchange.event("config", #"{"edge.stale":true}"#)
+          }
+        } else {
+          exchange.stream()
+          exchange.event("features", "[\(feature("who", "\"new\""))]")
+        }
       }
+      let (repo, edge) = edge(server, "default/uni/ling")
+      let first = Task { await edge.context_change("plan=always-wonder,userkey=ling") }
+      await waitUntil { server.requests.count == 1 }
+      edge.contextChangeQueued()
+      late.fire()
+      await first.value
+      await pause(0.3)
+      XCTAssertEqual(server.requests.count, 1, answer) // the change makes the next one
+      await edge.context_change("plan=keep-silent,userkey=ling")
+      XCTAssertEqual(repo.feature("who").string, "new", answer)
+      XCTAssertEqual(server.requests.count, 2, answer)
+      XCTAssertFalse(repo.connectionFailed, answer)
+      XCTAssertFalse(repo.environmentStale, answer)
+      edge.close()
     }
-    let (repo, edge) = edge(server, "default/uni/ling")
-    let first = Task { await edge.context_change("userkey=ling") }
-    await waitUntil { server.requests.count == 1 }
-    edge.contextChangeQueued()
-    await first.value
-    await pause(0.5)
-    XCTAssertFalse(repo.connectionFailed)
-    XCTAssertEqual(server.requests.count, 1) // the change makes the next one
-    await edge.context_change("userkey=orm")
-    XCTAssertEqual(repo.feature("who").string, "orm")
-    XCTAssertEqual(server.requests.count, 2)
-    edge.close()
   }
 }

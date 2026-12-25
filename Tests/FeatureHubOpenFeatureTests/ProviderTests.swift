@@ -37,6 +37,11 @@ private func user(_ key: String, _ attributes: [String: Value] = [:]) -> Immutab
   ImmutableContext(targetingKey: key, structure: ImmutableStructure(attributes: attributes))
 }
 
+/// the one user a server evaluated key is for, whose plan changes
+private func on(_ plan: String) -> ImmutableContext {
+  user("ling", ["plan": .string(plan)])
+}
+
 private struct Always: FeatureValueInterceptor {
   let values: [String: Any]
   func match(_ key: String) -> InterceptorValue? { values[key].map { InterceptorValue($0) } }
@@ -222,8 +227,8 @@ final class ProviderTests: XCTestCase {
 
   func testAContextChangesValuesAreNotReportedAsChanges() async throws {
     let (provider, _, _, events) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
-    await provider.initialize(initialContext: user("ling")).value
-    await provider.onContextSet(oldContext: nil, newContext: user("orm")).value
+    await provider.initialize(initialContext: on("always-wonder")).value
+    await provider.onContextSet(oldContext: nil, newContext: on("keep-silent")).value
     await expect(events, ["ready", "reconciling", "contextChanged"])
   }
 
@@ -278,53 +283,53 @@ final class ProviderTests: XCTestCase {
 
   func testAContextChangeWaitsForItsFeatures() async throws {
     let (provider, _, _, events) = try setUp("omu/ling", onContext: { source, header in
-      DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { source.send(made("who", header, version: header.contains("orm") ? 2 : 1)) }
+      DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { source.send(made("who", header, version: header.contains("keep-silent") ? 2 : 1)) }
     })
-    await provider.initialize(initialContext: user("ling")).value
-    func who(_ key: String) throws -> [String?] {
-      let result = try provider.getStringEvaluation(key: "who", defaultValue: "default", context: user(key))
+    await provider.initialize(initialContext: on("always-wonder")).value
+    func who(_ plan: String) throws -> [String?] {
+      let result = try provider.getStringEvaluation(key: "who", defaultValue: "default", context: on(plan))
       return [result.value, result.reason]
     }
-    XCTAssertEqual(try who("ling"), ["userkey=ling", "STATIC"])
+    XCTAssertEqual(try who("always-wonder"), ["plan=always-wonder,userkey=ling", "STATIC"])
     // OpenFeature has the new context before we do
-    XCTAssertEqual(try who("orm"), ["userkey=ling", "STALE"])
+    XCTAssertEqual(try who("keep-silent"), ["plan=always-wonder,userkey=ling", "STALE"])
 
-    let change = provider.onContextSet(oldContext: user("ling"), newContext: user("orm"))
+    let change = provider.onContextSet(oldContext: on("always-wonder"), newContext: on("keep-silent"))
     XCTAssertEqual(provider.status, .reconciling)
-    XCTAssertEqual(try who("orm"), ["userkey=ling", "STALE"])
-    assertThrows(.flagNotFound) { try provider.getStringEvaluation(key: "tofu", defaultValue: "", context: user("orm")) }
+    XCTAssertEqual(try who("keep-silent"), ["plan=always-wonder,userkey=ling", "STALE"])
+    assertThrows(.flagNotFound) { try provider.getStringEvaluation(key: "tofu", defaultValue: "", context: on("keep-silent")) }
     await change.value
-    XCTAssertEqual(try who("orm"), ["userkey=orm", "STATIC"])
-    await provider.onContextSet(oldContext: nil, newContext: user("orm")).value
+    XCTAssertEqual(try who("keep-silent"), ["plan=keep-silent,userkey=ling", "STATIC"])
+    await provider.onContextSet(oldContext: nil, newContext: on("keep-silent")).value
     // the features changed too, but that is what a context change is
     await expect(events, ["ready", "reconciling", "contextChanged"])
   }
 
-  /// the config may already have the features of someone else
+  /// the config may already have the features of the context as it was before
   func testAnotherContextsFeaturesAreNeverTheInitialOnes() async throws {
     for answer in ["features", "nothing", "failure"] {
       let (provider, config, source, _) = try setUp("omu/ling", wait: 0.3) { source, header in
-        if header == "userkey=ling" {
-          source.send(made("who", "ling"))
+        if header == "plan=always-wonder,userkey=ling" {
+          source.send(made("who", "always-wonder"))
         } else {
           DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
-            if answer == "features" { source.send(made("who", "orm")) }
+            if answer == "features" { source.send(made("who", "keep-silent")) }
             if answer == "failure" { source.target.receiver.receiveFailure() }
           }
         }
       }
-      let context = await config.newContext().user("ling").build()
-      XCTAssertEqual(context.string("who"), "ling")
+      let context = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+      XCTAssertEqual(context.string("who"), "always-wonder")
 
-      let orm = user("orm")
-      let initialised = provider.initialize(initialContext: orm)
-      assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "-", context: orm) }
+      let changed = on("keep-silent")
+      let initialised = provider.initialize(initialContext: changed)
+      assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "-", context: changed) }
       await initialised.value
-      XCTAssertEqual(source.contexts, ["userkey=ling", "userkey=orm"], answer)
+      XCTAssertEqual(source.contexts, ["plan=always-wonder,userkey=ling", "plan=keep-silent,userkey=ling"], answer)
       if answer == "features" {
-        XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "-", context: orm).value, "orm")
+        XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "-", context: changed).value, "keep-silent")
       } else {
-        assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "-", context: orm) }
+        assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "-", context: changed) }
       }
     }
   }
@@ -337,45 +342,45 @@ final class ProviderTests: XCTestCase {
         usleep(200_000)
         source.send(made("who", header))
       }
-      let (ling, orm) = (user("ling"), user("orm"))
-      let first = provider.initialize(initialContext: ling)
+      let (before, changed) = (on("always-wonder"), on("keep-silent"))
+      let first = provider.initialize(initialContext: before)
       while source.contexts.isEmpty { await Task.yield() }
-      let second = again == "set" ? provider.onContextSet(oldContext: ling, newContext: orm) : provider.initialize(initialContext: orm)
+      let second = again == "set" ? provider.onContextSet(oldContext: before, newContext: changed) : provider.initialize(initialContext: changed)
 
-      // ling's features must never be given to orm
+      // the first one's features must never be given as the second's
       var seen: Set<String> = []
       let end = Date() + 0.7
       while Date() < end {
-        if let result = try? provider.getStringEvaluation(key: "who", defaultValue: "-", context: orm) {
+        if let result = try? provider.getStringEvaluation(key: "who", defaultValue: "-", context: changed) {
           seen.insert("\(result.value) \(result.reason ?? "")")
         }
         try? await Task.sleep(nanoseconds: 2_000_000)
       }
-      XCTAssertEqual(seen, ["userkey=orm STATIC"], again)
+      XCTAssertEqual(seen, ["plan=keep-silent,userkey=ling STATIC"], again)
       await first.value
       await second.value
       XCTAssertEqual(provider.status, .ready, again)
-      XCTAssertEqual(source.contexts.last, "userkey=orm", again)
+      XCTAssertEqual(source.contexts.last, "plan=keep-silent,userkey=ling", again)
       XCTAssertEqual(config.repository.readiness, .ready, again)
     }
   }
 
   func testReadingWhileTheContextChangesNeverGivesAnothersValue() async throws {
     let (provider, _, _, _) = try setUp("omu/ling") { source, header in source.send(made("who", header)) }
-    let users = ["ling", "orm"]
-    await provider.initialize(initialContext: user("ling")).value
+    let plans = ["always-wonder", "keep-silent"]
+    await provider.initialize(initialContext: on("always-wonder")).value
 
     let end = Date() + 2
     let wrong = Recorded(), right = Recorded()
     let readers = (0..<8).map { number in
       Task.detached {
-        let name = users[number % 2]
-        let context = user(name)
+        let plan = plans[number % 2]
+        let context = on(plan)
         while Date() < end {
           for _ in 0..<100 {
             guard let result = try? provider.getStringEvaluation(key: "who", defaultValue: "-", context: context) else { continue }
             // one that says it is stale may be the previous context's
-            if result.reason != "STALE" { (result.value == "userkey=\(name)" ? right : wrong).add() }
+            if result.reason != "STALE" { (result.value == "plan=\(plan),userkey=ling" ? right : wrong).add() }
           }
           await Task.yield()
         }
@@ -384,7 +389,7 @@ final class ProviderTests: XCTestCase {
     var changes = 0
     while Date() < end {
       changes += 1
-      await provider.onContextSet(oldContext: user(users[(changes + 1) % 2]), newContext: user(users[changes % 2])).value
+      await provider.onContextSet(oldContext: on(plans[(changes + 1) % 2]), newContext: on(plans[changes % 2])).value
     }
     for reader in readers { await reader.value }
     XCTAssertEqual(wrong.count, 0, "of \(right.count), with \(changes) changes")
@@ -402,51 +407,51 @@ final class ProviderTests: XCTestCase {
   func testFeaturesThatComeAfterTheWaitAreReported() async throws {
     let (provider, _, source, events) = try setUp("omu/ling", wait: 0.3)
     source.send(made("who", "store"))
-    source.onContext = { source, header in if header.contains("ling") { source.send(made("who", header)) } }
-    await provider.initialize(initialContext: user("ling")).value
+    source.onContext = { source, header in if header.contains("always-wonder") { source.send(made("who", header)) } }
+    await provider.initialize(initialContext: on("always-wonder")).value
 
-    await provider.onContextSet(oldContext: nil, newContext: user("orm")).value
-    assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("orm")) }
+    await provider.onContextSet(oldContext: nil, newContext: on("keep-silent")).value
+    assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("keep-silent")) }
     source.send(made("who", "late"))
     await expect(events, ["ready", "reconciling", "contextChanged", "changed [\"who\"]"])
-    XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("orm")).value, "late")
+    XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("keep-silent")).value, "late")
   }
 
   func testOnceStoppedOnlyTheContextWithFeaturesHasAny() async throws {
     let (provider, _, source, events) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
-    await provider.initialize(initialContext: user("ling")).value
+    await provider.initialize(initialContext: on("always-wonder")).value
     source.target.receiver.receiveFailure()
     await expect(events, ["ready", "stale"])
-    XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("ling")).reason, "STATIC")
+    XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")).reason, "STATIC")
 
     source.onContext = nil
-    await provider.onContextSet(oldContext: nil, newContext: user("orm")).value
-    assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("orm")) }
+    await provider.onContextSet(oldContext: nil, newContext: on("keep-silent")).value
+    assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("keep-silent")) }
     XCTAssertEqual(provider.status, .stale)
-    await provider.onContextSet(oldContext: nil, newContext: user("ling")).value
-    XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("ling")).value, "userkey=ling")
+    await provider.onContextSet(oldContext: nil, newContext: on("always-wonder")).value
+    XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")).value, "plan=always-wonder,userkey=ling")
   }
 
   func testAStoresFeaturesAreForTheFirstContext() async throws {
     let (provider, _, source, events) = try setUp("omu/ling", wait: 0.3)
     source.target.receiver.receive(features: [made("who", "stored")], source: "char-siu")
-    await provider.initialize(initialContext: user("ling")).value
-    XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("ling")).value, "stored")
+    await provider.initialize(initialContext: on("always-wonder")).value
+    XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")).value, "stored")
     await expect(events, ["ready"])
   }
 
   func testAContextThatCantBeSentIsAnError() async throws {
-    let bad = user("orm", ["shop": .structure([:])])
+    let bad = user("ling", ["shop": .structure([:])])
     let (provider, _, source, events) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
-    await provider.initialize(initialContext: user("ling")).value
+    await provider.initialize(initialContext: on("always-wonder")).value
     await provider.onContextSet(oldContext: nil, newContext: bad).value
     assertThrows(.invalidContext) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: bad) }
-    await provider.onContextSet(oldContext: nil, newContext: user("ling")).value
+    await provider.onContextSet(oldContext: nil, newContext: on("always-wonder")).value
     await expect(events, ["ready", "error invalidContext", "contextChanged"])
-    XCTAssertEqual(source.contexts, ["userkey=ling"])
+    XCTAssertEqual(source.contexts, ["plan=always-wonder,userkey=ling"])
   }
 
-  private let bad = user("orm", ["shop": .structure([:])])
+  private let bad = user("ling", ["shop": .structure([:])])
 
   /// it hasn't started until there is a context it can send, so what happens then is what happens at the start
   func testStartingWithAContextThatCantBeSent() async throws {
@@ -458,14 +463,14 @@ final class ProviderTests: XCTestCase {
       await provider.initialize(initialContext: bad).value
       assertThrows(.invalidContext) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: bad) }
       XCTAssertEqual(source.contexts, [])
-      await provider.onContextSet(oldContext: bad, newContext: user("orm")).value
+      await provider.onContextSet(oldContext: bad, newContext: on("keep-silent")).value
       switch answer {
       case "features":
         await expect(events, ["error invalidContext", "ready"])
-        XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("orm")).value, "userkey=orm")
+        XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("keep-silent")).value, "plan=keep-silent,userkey=ling")
       case "failure":
         await expect(events, ["error invalidContext", "error providerFatal"])
-        assertThrows(.providerFatal) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("orm")) }
+        assertThrows(.providerFatal) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("keep-silent")) }
       default:
         await expect(events, ["error invalidContext", "error general"])
         source.send(made("who", "late"))
@@ -478,47 +483,47 @@ final class ProviderTests: XCTestCase {
   func testAContextThatCantBeSentReplacesTheOneOnItsWay() async throws {
     for starting in [true, false] {
       let (provider, _, source, events) = try setUp("omu/ling", wait: 0.3) { source, header in
-        if header.contains("chago") { source.send(made("who", header)) }
+        if header.contains("tofu") { source.send(made("who", header)) }
       }
-      if !starting { await provider.initialize(initialContext: user("chago")).value }
-      let pending = starting ? provider.initialize(initialContext: user("ling")) : provider.onContextSet(oldContext: nil, newContext: user("ling"))
+      if !starting { await provider.initialize(initialContext: on("tofu")).value }
+      let pending = starting ? provider.initialize(initialContext: on("always-wonder")) : provider.onContextSet(oldContext: nil, newContext: on("always-wonder"))
       let before = starting ? [] : ["ready", "reconciling"]
       await expect(events, before)
       await provider.onContextSet(oldContext: nil, newContext: bad).value
-      source.send(made("who", "ling"))
+      source.send(made("who", "always-wonder"))
       await pending.value
       try await Task.sleep(nanoseconds: 400_000_000) // longer than it waits
       await expect(events, before + ["error invalidContext"])
       XCTAssertEqual(provider.status, .error)
 
       // its features are here if it is given it again
-      await provider.onContextSet(oldContext: nil, newContext: user("ling")).value
-      XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: user("ling")).reason, "STATIC")
+      await provider.onContextSet(oldContext: nil, newContext: on("always-wonder")).value
+      XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")).reason, "STATIC")
       await expect(events, before + ["error invalidContext", starting ? "ready" : "contextChanged"])
     }
   }
 
   func testWhatHappenedWhileTheContextWasBadIsToldAfterIt() async throws {
     let (provider, _, source, events) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
-    await provider.initialize(initialContext: user("ling")).value
+    await provider.initialize(initialContext: on("always-wonder")).value
     await provider.onContextSet(oldContext: nil, newContext: bad).value
     source.send(made("who", "changed", version: 2))
     source.target.receiver.markEnvironmentStale()
     await expect(events, ["ready", "error invalidContext"])
-    await provider.onContextSet(oldContext: nil, newContext: user("ling")).value
+    await provider.onContextSet(oldContext: nil, newContext: on("always-wonder")).value
     await expect(events, ["ready", "error invalidContext", "contextChanged", "changed [\"who\"]", "stale"])
     XCTAssertEqual(provider.status, .stale)
   }
 
   func testAskingAgainForTheSameContextDoesntWaitAnyLonger() async throws {
     let (provider, _, source, events) = try setUp("omu/ling", wait: 1, onContext: { source, header in
-      if header.contains("ling") { source.send(made("who", header)) }
+      if header.contains("always-wonder") { source.send(made("who", header)) }
     })
-    await provider.initialize(initialContext: user("ling")).value
+    await provider.initialize(initialContext: on("always-wonder")).value
     let began = Date()
-    let first = provider.onContextSet(oldContext: nil, newContext: user("orm"))
+    let first = provider.onContextSet(oldContext: nil, newContext: on("keep-silent"))
     try await Task.sleep(nanoseconds: 600_000_000)
-    let second = provider.onContextSet(oldContext: nil, newContext: user("orm"))
+    let second = provider.onContextSet(oldContext: nil, newContext: on("keep-silent"))
     await first.value
     await second.value
     XCTAssertEqual(Date().timeIntervalSince(began), 1, accuracy: 0.3)
@@ -526,18 +531,46 @@ final class ProviderTests: XCTestCase {
 
     // once it has given up, asking again is another try
     let retry = Date()
-    await provider.onContextSet(oldContext: nil, newContext: user("orm")).value
+    await provider.onContextSet(oldContext: nil, newContext: on("keep-silent")).value
     XCTAssertEqual(Date().timeIntervalSince(retry), 1, accuracy: 0.3)
-    source.send(made("who", "orm"))
+    source.send(made("who", "keep-silent"))
+  }
+
+  /// a bad context between doesn't give it any longer either, whether it is starting or running
+  func testAContextGivenAgainAfterABadOneHasWhatIsLeft() async throws {
+    for starting in [true, false] {
+      let (provider, _, _, events) = try setUp("omu/ling", wait: 1, onContext: { source, header in
+        if header.contains("tofu") { source.send(made("who", header)) }
+      })
+      if !starting { await provider.initialize(initialContext: on("tofu")).value }
+      let began = Date()
+      let first = starting ? provider.initialize(initialContext: on("keep-silent")) : provider.onContextSet(oldContext: nil, newContext: on("keep-silent"))
+      try await Task.sleep(nanoseconds: 300_000_000)
+      await provider.onContextSet(oldContext: nil, newContext: bad).value
+      try await Task.sleep(nanoseconds: 300_000_000)
+      await provider.onContextSet(oldContext: nil, newContext: on("keep-silent")).value
+      await first.value
+      XCTAssertEqual(Date().timeIntervalSince(began), 1, accuracy: 0.25, "\(starting)")
+      await expect(events, starting ? ["error invalidContext", "error general"] : ["ready", "reconciling", "error invalidContext", "reconciling", "contextChanged"])
+
+      // then it is another try, and asking during that waits for the rest of it
+      let retry = Date()
+      let again = provider.onContextSet(oldContext: nil, newContext: on("keep-silent"))
+      try await Task.sleep(nanoseconds: 500_000_000)
+      await provider.onContextSet(oldContext: nil, newContext: on("keep-silent")).value
+      await again.value
+      XCTAssertEqual(Date().timeIntervalSince(retry), 1, accuracy: 0.25, "\(starting)")
+      _ = provider.shutdown()
+    }
   }
 
   func testAWaitThatIsOverIsForgotten() async throws {
     let (provider, _, _, _) = try setUp("omu/ling", wait: 0.02) { source, header in
-      if header.contains("ling") { source.send(made("who", header)) }
+      if header.contains("always-wonder") { source.send(made("who", header)) }
     }
-    await provider.initialize(initialContext: user("ling")).value
+    await provider.initialize(initialContext: on("always-wonder")).value
     for number in 0..<5 {
-      await provider.onContextSet(oldContext: nil, newContext: user("orm\(number)")).value
+      await provider.onContextSet(oldContext: nil, newContext: on("keep-silent\(number)")).value
       XCTAssertEqual(provider.waiting, 0)
     }
   }
@@ -551,7 +584,7 @@ final class ProviderTests: XCTestCase {
     await provider.initialize(initialContext: nil).value
     source.send(try rollout("durian"))
     await expect(events, ["ready", "changed [\"pastry\"]"])
-    XCTAssertEqual(try provider.getStringEvaluation(key: "pastry", defaultValue: "", context: user("ling")).value, "durian")
+    XCTAssertEqual(try provider.getStringEvaluation(key: "pastry", defaultValue: "", context: on("always-wonder")).value, "durian")
   }
 
   func testAServerThatNeverAnswersHoldsNothingUp() async throws {
@@ -578,10 +611,11 @@ final class ProviderTests: XCTestCase {
   // MARK: tracking
 
   func testTrackingIsUsage() async throws {
-    let (provider, config, source, _) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
+    let (provider, config, source, _) = try setUp("omu/ling*orm")
     let plugin = Plugin()
     config.usagePlugin(plugin)
     provider.track(key: "early", context: user("orm"), details: nil)
+    source.send(made("who", "tofu"))
     await provider.initialize(initialContext: user("chago")).value
 
     provider.track(key: "checkout-complete", context: user("lingling", ["plan": .string("always wonder")]),
@@ -594,9 +628,7 @@ final class ProviderTests: XCTestCase {
     XCTAssertEqual(plugin.events.map { $0.contextAttributes }, [["plan": ["always wonder"]], ["session": ["s1"], "country": ["NZ"]]])
     XCTAssertEqual(plugin.events[0].additionalParams["value"] as? Double, 99.95)
     XCTAssertEqual(plugin.events[0].additionalParams["currency"] as? String, "NZD")
-    // whose features we have is none of its business
-    XCTAssertEqual(source.contexts, ["userkey=chago"])
-    XCTAssertEqual(config.newContext().attr("userkey"), ["chago"])
+    XCTAssertEqual(source.contexts, [])
 
     await provider.shutdown().value
     provider.track(key: "late", context: user("orm"), details: nil)
@@ -612,8 +644,8 @@ final class ProviderTests: XCTestCase {
     XCTAssertEqual(api.getProviderStatus(), .ready)
     let client = api.getClient()
     XCTAssertEqual(client.getStringValue(key: "who", defaultValue: ""), "userkey=" + percentEncode("หลิงหลิง"))
-    await api.setEvaluationContextAndWait(evaluationContext: user("orm"))
-    XCTAssertEqual(client.getStringValue(key: "who", defaultValue: ""), "userkey=orm")
+    await api.setEvaluationContextAndWait(evaluationContext: user("หลิงหลิง", ["plan": .string("keep-silent")]))
+    XCTAssertEqual(client.getStringValue(key: "who", defaultValue: ""), "plan=keep-silent,userkey=" + percentEncode("หลิงหลิง"))
 
     let wrong = client.getIntegerDetails(key: "num", defaultValue: 5)
     XCTAssertEqual(wrong.value, 5)

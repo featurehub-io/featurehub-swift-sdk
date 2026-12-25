@@ -269,6 +269,56 @@ final class RepositoryEventTests: XCTestCase {
     XCTAssertEqual(repo.featureStates.count, 1)
   }
 
+  /// on its own it may be late, so says nothing about a newer one that has the key
+  func testAFeatureRenamedOnItsOwnToAKeyInUse() async {
+    for (held, taken) in [(Int64(7), false), (2, true), (1, true)] {
+      let repo = Repository()
+      repo.updateFeatures([made("1", "pastry", "mango"), made("2", "char-siu", "pork", held)])
+      let changed = Recorder<Set<String>>()
+      repo.addFeaturesChangedListener(changed.add)
+      let old = repo.feature("char-siu")
+      let told = Recorder<String?>()
+      old.addListener { told.add($0.string) }
+
+      repo.updateFeature(made("1", "char-siu", "durian", 2))
+      XCTAssertEqual(repo.feature("char-siu").string, taken ? "durian" : "pork", "\(held)")
+      XCTAssertEqual(old.string, taken ? "durian" : "pork", "\(held)")
+      XCTAssertEqual(repo.feature("pastry").string, taken ? nil : "mango", "\(held)")
+      XCTAssertEqual(repo.featureStates.count, taken ? 1 : 2, "\(held)")
+      // the one that had the key has gone, so deleting it changes nothing
+      repo.deleteFeature(made("2", "char-siu", "pork", held))
+      XCTAssertEqual(repo.feature("char-siu").string, taken ? "durian" : nil, "\(held)")
+      let wanted: [Set<String>] = taken ? [["pastry", "char-siu"]] : [["char-siu"]]
+      await waitUntil { changed.values == wanted && told.values == [taken ? "durian" : nil] }
+    }
+  }
+
+  func testALateUpdateDoesntBringTheOldKeyBack() {
+    let repo = Repository()
+    repo.updateFeatures([made("1", "pastry", "mango")])
+    repo.updateFeature(made("1", "char-siu", "durian", 2))
+    // nor does a full set, and the feature is in it so isn't removed
+    for whole in [false, true] {
+      let late = made("1", "pastry", "mango")
+      whole ? repo.updateFeatures([late]) : repo.updateFeature(late)
+      XCTAssertFalse(repo.feature("pastry").exists, "\(whole)")
+      XCTAssertEqual(repo.feature("char-siu").string, "durian", "\(whole)")
+    }
+  }
+
+  func testAKeyAloneIsAChange() {
+    for whole in [false, true] {
+      let repo = Repository()
+      repo.updateFeatures([made("1", "pastry", "mango")])
+      let renamed = made("1", "char-siu", "mango")
+      whole ? repo.updateFeatures([renamed]) : repo.updateFeature(renamed)
+      XCTAssertEqual(repo.feature("char-siu").string, "mango")
+      XCTAssertFalse(repo.feature("pastry").exists)
+      repo.deleteFeature(made("1", "pastry", "mango"))
+      XCTAssertFalse(repo.feature("char-siu").exists)
+    }
+  }
+
   func testFeaturesThatSwapKeys() {
     let repo = Repository()
     repo.updateFeatures([made("1", "ling", "a"), made("2", "orm", "b")])
@@ -299,5 +349,12 @@ final class RepositoryEventTests: XCTestCase {
     // the id is part of what the percentage is worked out from
     repo.updateFeatures([try rollout("fv2", "durian")])
     await waitUntil { told.values.count == 2 && changed.values.count == 2 }
+
+    // as it is written: a percentage is worked out from the text
+    let id = "b5e8a1de-3c7a-4c0e-9d57-0a4a5d3f2c11"
+    repo.updateFeatures([try rollout(id, "durian")])
+    repo.updateFeatures([try rollout(id.uppercased(), "durian")])
+    XCTAssertEqual(repo.state("pastry")?.featureId, id.uppercased())
+    await waitUntil { told.values.count == 4 && changed.values.count == 4 }
   }
 }

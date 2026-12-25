@@ -219,7 +219,7 @@ final class WireTests: XCTestCase {
   /// these are the SDK's own, wherever the application puts them
   func testProtocolHeadersInTheSessionConfigurationAreNotSent() async throws {
     let configuration = URLSessionConfiguration.ephemeral
-    configuration.httpAdditionalHeaders = ["X-FeatureHub": "userkey=chago", "if-none-match": "stale", "Last-Event-ID": "9", "x-shop": "omu"]
+    configuration.httpAdditionalHeaders = ["X-FeatureHub": "plan=old", "if-none-match": "stale", "Last-Event-ID": "9", "x-shop": "omu"]
     for streaming in [false, true] {
       let server = try TestServer { _, _, exchange in
         if streaming {

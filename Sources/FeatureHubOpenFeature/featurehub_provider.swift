@@ -26,7 +26,6 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
   private struct Change {
     let id: Int
     let header: String
-    let deadline: DispatchTime
     // we said it had changed without them, so have to say when they come
     var late = false
   }
@@ -46,6 +45,10 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
   private var change: Change?
   // the context we last asked for
   private var header: String?
+  // until when its features are waited for, which asking again doesn't put off, and until when the old context's
+  // can be used meanwhile, which another try doesn't either
+  private var waitUntil = DispatchTime.now()
+  private var previousUntil = DispatchTime.now()
   // the application's context is one we can't send. Until it gives us another nothing is news to it.
   private var rejected = false
   // so that what is left of an earlier initialisation or context change can tell that it is
@@ -106,14 +109,28 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
 
     listen()
     header = attributes.header ?? ""
+    _ = timeLeft(unchanged: false)
     // not waited for, as it takes as long as the server does
     config.changeContext(attributes)
     return waitToStart(id)
   }
 
+  // callers must hold the lock. How long to wait for the features of the context that has been asked for
+  private func timeLeft(unchanged: Bool) -> TimeInterval {
+    let now = DispatchTime.now()
+    if !unchanged {
+      previousUntil = now + waitForReady
+    }
+    // if it had given up already then this is another try
+    if !unchanged || waitUntil <= now {
+      waitUntil = now + waitForReady
+    }
+    return Double(waitUntil.uptimeNanoseconds - now.uptimeNanoseconds) / 1_000_000_000
+  }
+
   // callers must hold the lock
   private func waitToStart(_ id: Int) -> Future<Void, Never> {
-    wait(waitForReady) { provider in
+    wait(timeLeft(unchanged: true)) { provider in
       if provider.lastId == id && provider.phase == .starting {
         provider.phase = .timedOut
         provider.tracker.send(.error(ProviderEventDetails(
@@ -153,11 +170,12 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     }
 
     header = newHeader
+    let left = timeLeft(unchanged: unchanged)
     config.changeContext(attributes)
     guard phase == .running else {
       // it hasn't started yet, and this is now what it is starting with
       guard wasRejected else {
-        return wait(waitForReady) { _ in }
+        return wait(left) { _ in }
       }
       lastId += 1
       phase = .starting
@@ -173,13 +191,9 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
 
     lastId += 1
     let id = lastId
-    // asking again for the same context doesn't give us any longer to answer with the old one's features
-    let deadline = (unchanged ? change?.deadline : nil) ?? .now() + waitForReady
-    change = Change(id: id, header: newHeader, deadline: deadline)
+    change = Change(id: id, header: newHeader)
     tracker.send(.reconciling(nil))
-    // but if it had given up already then this is another try
-    let left = (Double(deadline.uptimeNanoseconds) - Double(DispatchTime.now().uptimeNanoseconds)) / 1_000_000_000
-    return wait(left > 0 ? left : waitForReady) { provider in
+    return wait(left) { provider in
       if provider.change?.id == id {
         provider.change?.late = true
         provider.tracker.send(.contextChanged(nil))
@@ -398,7 +412,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     if feature.readiness == .ready && held == wanted {
       return false
     }
-    if let change = change, .now() >= change.deadline {
+    if change != nil && .now() >= previousUntil {
       throw OpenFeatureError.providerNotReadyError
     }
     return true

@@ -44,7 +44,7 @@ final class ContextConcurrencyTests: QuickSpec {
             group.addTask {
               for round in 0..<200 {
                 if worker % 2 == 0 { // pretend to be the application changing the context
-                  ctx.user("user-\(worker)-\(round)").attribute("round", "\(round)")
+                  ctx.user("ling").attribute("plan", "\(worker)-\(round)").attribute("round", "\(round)")
                   if round % 50 == 0 {
                     ctx.clear()
                   }
@@ -56,10 +56,10 @@ final class ContextConcurrencyTests: QuickSpec {
           }
         }
 
-        ctx.clear().user("final")
+        ctx.clear().user("ling").attribute("plan", "final")
         await ctx.build()
 
-        expect(edge.headers.last).to(equal("userkey=final"))
+        expect(edge.headers.last).to(equal("plan=final,userkey=ling"))
       }
     }
 

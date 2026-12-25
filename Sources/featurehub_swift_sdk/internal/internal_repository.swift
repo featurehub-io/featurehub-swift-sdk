@@ -268,8 +268,9 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
       let current = source == FeatureSource.featureHub
       let all = current ? newestOfEachKey(valid) : valid
       var changed = removeFeatures(except: all)
+      let ids = Set(all.map { $0.id })
       for feature in all {
-        changed.formUnion(update(feature, current: current))
+        changed.formUnion(update(feature, current: current, among: ids))
       }
       changed.formUnion(removeReplaced(by: all))
       if !changed.isEmpty {
@@ -353,18 +354,28 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
   // callers must hold the lock. Returns the keys that changed. A feature with the same key as another but a
   // different id is a new one, made after the other was deleted, and its version starts again. Only a
   // current set of all of the features shows which of the two it is that still exists.
-  private func update(_ state: FeatureState, current: Bool) -> Set<String> {
+  private func update(_ state: FeatureState, current: Bool, among set: Set<UUID> = []) -> Set<String> {
     let holder = ids[state.id] ?? feat(state.key)
+    let oldKey = holder.key
+    let renamed = oldKey != state.key
+    // another feature that has the key this one is renamed to. If it is in the same set it is dealt with itself.
+    var replaced: FeatureStateHolder?
 
     if let held = holder.internalState {
       let (heldVersion, newVersion) = (held.version ?? -1, state.version ?? 0)
       if heldVersion > newVersion && !(current && held.id != state.id) {
         return []
       }
-      // a server evaluated feature can change its value without changing its version, and one from a
-      // store may not be quite the same as FeatureHub's
-      if heldVersion == newVersion && held.value == state.value && held.v == state.v && (held.l ?? false) == (state.l ?? false)
-          && held.id == state.id && held.type == state.type && (held.strategies ?? []) == (state.strategies ?? []) {
+      if renamed, let other = features[state.key], other !== holder, let taken = other.internalState, !set.contains(taken.id) {
+        if !current && (taken.version ?? -1) > newVersion {
+          return []
+        }
+        replaced = other
+      }
+      // a server evaluated feature can change its value without changing its version, one that is renamed keeps its
+      // version, and one from a store may not be quite the same as FeatureHub's
+      if !renamed && heldVersion == newVersion && held.value == state.value && held.v == state.v && (held.l ?? false) == (state.l ?? false)
+          && held.featureId == state.featureId && held.type == state.type && (held.strategies ?? []) == (state.strategies ?? []) {
         return []
       }
       if held.id != state.id {
@@ -375,8 +386,7 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
     ids[state.id] = holder // so we can find it again if its key is renamed
 
     // if the key has changed, deal with it
-    let oldKey = holder.key
-    if oldKey != state.key {
+    if renamed {
       // another feature may have taken the old key since
       if features[oldKey] === holder {
         features.removeValue(forKey: oldKey)
@@ -389,6 +399,9 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
     }
 
     holder.setFeatureState(state)
+    if let replaced = replaced {
+      clear(replaced)
+    }
     return [oldKey, state.key]
   }
 

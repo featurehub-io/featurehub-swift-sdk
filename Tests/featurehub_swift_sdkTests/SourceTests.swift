@@ -66,10 +66,10 @@ final class SourceTests: XCTestCase {
     XCTAssertEqual(edge.etag, "\"abc0\"")
 
     // there, a failure, and back again. A 304 would leave the repository without the right features
-    await ctx.clear().user("chago").build()
-    await ctx.clear().user("fiona").build()
+    await ctx.clear().user("ling").attribute("plan", "tofu").build()
+    await ctx.clear().user("ling").attribute("plan", "char-siu").build()
     XCTAssertEqual(ctx.readiness, .stalled)
-    await ctx.clear().user("chago").build()
+    await ctx.clear().user("ling").attribute("plan", "tofu").build()
     XCTAssertEqual(ctx.readiness, .ready)
     XCTAssertEqual(ctx.string("who"), "3")
     XCTAssertEqual(server.requests.map { $0.headers["if-none-match"] }, [nil, nil, nil, nil])
@@ -164,6 +164,30 @@ final class SourceTests: XCTestCase {
     await waitUntil { store.seen.values.last == "featurehub-edge features [\"orm\"]" }
   }
 
+  /// closing can come while the store is attaching, or before
+  func testAStoreIsClosedHoweverLateItAttaches() throws {
+    final class SlowStore: FeatureStore {
+      var onAttach: (() throws -> Void)?
+      let calls = Recorder<String>()
+      func attach(_ target: FeatureStoreTarget) throws {
+        calls.add("attach")
+        try onAttach?()
+      }
+      func close() { calls.add("close") }
+    }
+    let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"])
+    let store = SlowStore()
+    store.onAttach = { config.close() }
+    config.featureStore(store)
+    XCTAssertEqual(store.calls.values, ["attach", "close"])
+    config.close()
+    XCTAssertEqual(store.calls.values, ["attach", "close"])
+
+    let late = SlowStore()
+    config.featureStore(late)
+    XCTAssertEqual(late.calls.values, [])
+  }
+
   func testWhetherAStoresFeaturesAreEvaluatedHere() throws {
     for sendContext in [true, false] {
       let store = MemoryStore()
@@ -210,8 +234,8 @@ final class SourceTests: XCTestCase {
     let context = try XCTUnwrap(config.newContext() as? ServerEvalFeatureContext)
     var wrong = 0
     for number in 0..<1000 {
-      let header = "userkey=ling\(number)"
-      context.user("ling\(number)")
+      let header = "plan=always-wonder\(number),userkey=ling"
+      context.user("ling").attribute("plan", "always-wonder\(number)")
       _ = context.queueContextChange()
       let end = Date() + 5
       var held = context.held("who", config.repo)
@@ -229,21 +253,31 @@ final class SourceTests: XCTestCase {
     let source = Calls()
     var target: FeatureSourceTarget?
     let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { target = $0; return source }
-    let state = FeatureState(featureId: "1", key: "who", version: 1, type: .string, value: "ling")
-    let context = await config.newContext().user("ling").build()
-    let ling = try XCTUnwrap(target).receiver(forContext: "userkey=ling")
-    ling.receive(features: [state], source: FeatureSource.featureHub)
-    XCTAssertEqual(context.string("who"), "ling")
+    let state = FeatureState(featureId: "1", key: "who", version: 1, type: .string, value: "mango")
+    let context = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+    let first = try XCTUnwrap(target).receiver(forContext: "plan=always-wonder,userkey=ling")
+    first.receive(features: [state], source: FeatureSource.featureHub)
+    XCTAssertEqual(context.string("who"), "mango")
 
-    await context.user("orm").build()
-    ling.receive(features: [], source: FeatureSource.featureHub)
-    ling.receive(deleted: state, source: FeatureSource.featureHub)
-    ling.receive(feature: FeatureState(featureId: "1", key: "who", version: 2, type: .string, value: "late"), source: FeatureSource.featureHub)
-    ling.receiveFailure()
-    XCTAssertEqual(context.string("who"), "ling")
+    await context.user("ling").attribute("plan", "keep-silent").build()
+    first.receive(features: [], source: FeatureSource.featureHub)
+    first.receive(deleted: state, source: FeatureSource.featureHub)
+    first.receive(feature: FeatureState(featureId: "1", key: "who", version: 2, type: .string, value: "late"), source: FeatureSource.featureHub)
+    first.receiveFailure()
+    first.markEnvironmentStale()
+    XCTAssertEqual(context.string("who"), "mango")
     XCTAssertEqual(context.readiness, .stalled)
     XCTAssertFalse(config.connectionFailed)
-    target?.receiver(forContext: "userkey=orm").receiveFailure()
+    XCTAssertFalse(config.environmentStale)
+
+    // the same context again is another one, as what was asked for the first time may be out of date
+    await context.user("ling").attribute("plan", "always-wonder").build()
+    first.receive(features: [], source: FeatureSource.featureHub)
+    XCTAssertEqual(context.string("who"), "mango")
+    XCTAssertEqual(context.readiness, .stalled)
+    target?.receiver(forContext: "plan=keep-silent,userkey=ling").receiveFailure()
+    XCTAssertFalse(config.connectionFailed)
+    target?.receiver(forContext: "plan=always-wonder,userkey=ling").receiveFailure()
     XCTAssertTrue(config.connectionFailed)
     config.close()
   }

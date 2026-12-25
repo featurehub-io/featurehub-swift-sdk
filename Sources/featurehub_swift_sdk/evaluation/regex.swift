@@ -31,7 +31,8 @@ internal enum JavaScriptRegex {
   }
 
   // JavaScript matches UTF-16 code units, so . is half of an emoji, but ICU matches whole characters. So each half
-  // becomes a character of its own, from the ones that are for private use.
+  // becomes a character of its own, from the last of the ones that are for private use. None of those can be in the
+  // text already, as they are two halves themselves.
   private static func codeUnits(_ text: String) -> String {
     guard text.unicodeScalars.contains(where: { $0.value > 0xffff }) else {
       return text
@@ -48,7 +49,29 @@ internal enum JavaScriptRegex {
   }
 
   private static func privateUse(_ surrogate: UInt32) -> Unicode.Scalar {
-    Unicode.Scalar(surrogate - 0xd800 + 0xe000)!
+    Unicode.Scalar(surrogate + 0x100000)!
+  }
+
+  // in JavaScript the halves come between U+D7FF and U+E000, but what we use for them comes after everything else. So
+  // a range that has some of them, and others, has to be two. Returns false if it is backwards.
+  private static func splitRange(_ out: inout String, _ highAt: Int, _ low: UInt32, _ high: UInt32) -> Bool {
+    func insert(_ scalars: [Unicode.Scalar]) {
+      out.unicodeScalars.insert(contentsOf: scalars, at: out.unicodeScalars.index(out.startIndex, offsetBy: highAt))
+    }
+    let halves: ClosedRange<UInt32> = 0x10d800...0x10dfff
+    let (first, last) = (Unicode.Scalar(halves.lowerBound)!, Unicode.Scalar(halves.upperBound)!)
+    switch (halves.contains(low), halves.contains(high)) {
+    case (true, false):
+      if high < 0xe000 { return false }
+      insert([last, "\u{E000}", "-"])
+    case (false, true):
+      if low >= 0xe000 { return false }
+      insert(["\u{D7FF}", first, "-"])
+    case (false, false):
+      if low < 0xd800 && high >= 0xe000 { out.unicodeScalars.append(contentsOf: [first, "-", last]) }
+    case (true, true): break
+    }
+    return true
   }
 
   private static let word = "A-Za-z0-9_"
@@ -65,6 +88,11 @@ internal enum JavaScriptRegex {
     var afterSet = false
     // in a class, how much of a range there might be: nothing, what could be its start, or that and the hyphen
     var range = 0
+    // in a class, the last character there was, and where the end of a range is once there has been its hyphen
+    var last: UInt32 = 0
+    var highAt: Int?
+    // the groups that are open: where each starts in what we have written, and what sort it is
+    var groups: [(start: Int, lookahead: Bool, lookbehind: Bool)] = []
 
     while i < chars.count {
       let c = chars[i]
@@ -76,6 +104,7 @@ internal enum JavaScriptRegex {
         }
         i += 2
         afterSet = "dDwWsS".contains(escaped)
+        var character: UInt32? // from its digits
         range = range == 2 ? 0 : 1
         switch escaped {
         case "d": out += inClass ? "0-9" : "[0-9]"
@@ -99,8 +128,10 @@ internal enum JavaScriptRegex {
             let unit = UInt32(String(digits), radix: 16)!
             if (0xd800...0xdfff).contains(unit) {
               out.unicodeScalars.append(privateUse(unit))
+              character = privateUse(unit).value
             } else {
               out += "\\\(escaped)" + String(digits)
+              character = unit
             }
             i += digits.count
           } else {
@@ -111,6 +142,14 @@ internal enum JavaScriptRegex {
         // any other letter is itself, where ICU would give some of them a meaning
         case _ where escaped.isASCII && escaped.isLetter: out.append(escaped)
         default: out += "\\\(escaped)"
+        }
+        if inClass {
+          // the ones that stand for another character are all of low ones
+          let value = character ?? (escaped.isASCII ? 0 : escaped.unicodeScalars.first!.value)
+          if let at = highAt, !splitRange(&out, at, last, value) {
+            return nil
+          }
+          (last, highAt) = (value, nil)
         }
         continue
       }
@@ -125,11 +164,18 @@ internal enum JavaScriptRegex {
         case "-" where range == 1 && next != "]":
           let beforeSet = next == "\\" && i + 2 < chars.count && "dDwWsS".contains(chars[i + 2])
           out += afterSet || beforeSet ? "\\-" : "-"
+          highAt = afterSet || beforeSet ? nil : out.unicodeScalars.count
           range = 2
           i += 1
           continue
         case "-": out += "\\-"
         default: out.append(c)
+        }
+        if c != "]" {
+          if let at = highAt, !splitRange(&out, at, last, c.unicodeScalars.first!.value) {
+            return nil
+          }
+          (last, highAt) = (c.unicodeScalars.last!.value, nil)
         }
         afterSet = false
         range = range == 2 ? 0 : 1
@@ -140,6 +186,23 @@ internal enum JavaScriptRegex {
       switch c {
       case "(" where next == "?" && !isGroup(chars[(i + 2)...]):
         return nil // inline flags, comments and atomic groups, which JavaScript doesn't have either
+      case "(":
+        let kind = next == "?" ? chars[(i + 2)...].prefix(2) : []
+        groups.append((out.unicodeScalars.count, kind.first == "=" || kind.first == "!", kind.first == "<" && "=!".contains(kind.last!)))
+        out += "("
+      case ")":
+        out += ")"
+        if let group = groups.popLast(), let next = next, "*+?".contains(next) || (next == "{" && isQuantifier(chars, i + 1)) {
+          if group.lookbehind {
+            return nil // which can't be repeated
+          }
+          if group.lookahead {
+            // it can, but ICU doesn't repeat it unless it is in a group of its own
+            let start = out.unicodeScalars.index(out.startIndex, offsetBy: group.start)
+            out.insert(contentsOf: "(?:", at: start)
+            out += ")"
+          }
+        }
       case "[":
         let negated = next == "^"
         let first = i + (negated ? 2 : 1)
@@ -149,6 +212,7 @@ internal enum JavaScriptRegex {
           continue
         }
         inClass = true
+        highAt = nil
         afterSet = false
         range = 0
         out += negated ? "[^" : "["

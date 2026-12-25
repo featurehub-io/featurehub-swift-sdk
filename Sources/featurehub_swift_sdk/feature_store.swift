@@ -14,7 +14,7 @@ public struct FeatureStoreTarget {
   public let featuresUrl: String?
 
   /// true if the features are for one context, which is sent to get them. A store that keeps features has to
-  /// keep each context's apart, or one user would be given another's.
+  /// keep each context's apart, as it can outlast this config and the one user it is for.
   public let sendsContext: Bool
   private let currentHeader: () -> String?
 

@@ -61,9 +61,9 @@ public struct FeatureSourceTarget {
   public let headers: [String: String]
   internal let receiverForContext: (String) -> FeatureReceiver
 
-  /// A receiver for what is asked for with this header, the one `context_change` is given. It ignores everything
-  /// once the context has changed again, so an answer that comes late can't be taken for the new context's. Without
-  /// it, `receiver` takes whatever it is given to be for the context as it is now.
+  /// A receiver for what is asked for with this header, the one `context_change` is given. Take a new one each time
+  /// that is called. It ignores everything once the context has changed again, so an answer that comes late can't be
+  /// taken for the new context's. Without it, `receiver` takes whatever it is given to be for the context as it is now.
   public func receiver(forContext header: String) -> FeatureReceiver {
     receiverForContext(header)
   }
@@ -275,9 +275,12 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
   }
 
   /// Uses the features the store holds until there are some from FeatureHub, and lets it follow them
-  /// from then on.
+  /// from then on. Once the config is closed it isn't used.
   @discardableResult
   public func featureStore(_ store: FeatureStore) -> EdgeFeatureHubConfig {
+    if lock.synchronized({ _closed }) {
+      return self
+    }
     let hub = _snapshotContext == nil
     do {
       try store.attach(FeatureStoreTarget(receiver: repo, repository: repo, host: hub ? _baseUrl : nil,
@@ -285,7 +288,14 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
         currentHeader: { [weak self] in
           self?.lock.synchronized { self?._serverContext as? BaseClientContext }?.evaluationAttributes.header
         }))
-      lock.synchronized { _stores.append(store) }
+      let closed: Bool = lock.synchronized {
+        if !_closed { _stores.append(store) }
+        return _closed
+      }
+      // closed while it was attaching, so nothing else will
+      if closed {
+        store.close()
+      }
     } catch {
       logger.error("couldn't attach a feature store, carrying on without it: \(error)")
     }
@@ -429,8 +439,9 @@ private final class SourceReceiver: FeatureReceiver {
   private let lock = NSLock()
   // context changes that the source hasn't been told of yet
   private var pending = 0
-  // the header of the last one it was told of
+  // the header of the last one it was told of, and how many times that has changed
   private var header = ""
+  private var contexts = 0
 
   init(_ repo: Repository) {
     self.repo = repo
@@ -443,13 +454,25 @@ private final class SourceReceiver: FeatureReceiver {
   func tellingSource(_ newHeader: String) {
     lock.synchronized {
       pending = max(0, pending - 1)
-      header = newHeader
+      if header != newHeader {
+        header = newHeader
+        contexts += 1
+      }
     }
   }
 
-  func ifCurrent(_ wanted: String? = nil, _ block: () -> Void) {
+  /// which context has the header, nil if it isn't the one there is now
+  func context(_ wanted: String) -> Int? {
+    lock.synchronized { wanted == header ? contexts : nil }
+  }
+
+  func ifCurrent(_ block: () -> Void) {
+    ifCurrent(lock.synchronized { contexts }, block)
+  }
+
+  func ifCurrent(_ context: Int?, _ block: () -> Void) {
     lock.synchronized {
-      if pending == 0 && (wanted == nil || wanted == header) {
+      if pending == 0 && context == contexts {
         block()
       }
     }
@@ -480,32 +503,33 @@ private final class SourceReceiver: FeatureReceiver {
 /// Passes on what is for one context, for as long as that is the context
 private final class ContextReceiver: FeatureReceiver {
   private let receiver: SourceReceiver
-  private let header: String
+  // the header isn't enough, as the context can change to another and back
+  private let context: Int?
 
   init(_ receiver: SourceReceiver, _ header: String) {
     self.receiver = receiver
-    self.header = header
+    context = receiver.context(header)
   }
 
   func receive(features: [FeatureState], source: String) {
-    receiver.ifCurrent(header) { receiver.repo.receive(features: features, source: source) }
+    receiver.ifCurrent(context) { receiver.repo.receive(features: features, source: source) }
   }
 
   func receive(feature: FeatureState, source: String) {
-    receiver.ifCurrent(header) { receiver.repo.receive(feature: feature, source: source) }
+    receiver.ifCurrent(context) { receiver.repo.receive(feature: feature, source: source) }
   }
 
   func receive(deleted: FeatureState, source: String) {
-    receiver.ifCurrent(header) { receiver.repo.receive(deleted: deleted, source: source) }
+    receiver.ifCurrent(context) { receiver.repo.receive(deleted: deleted, source: source) }
   }
 
-  // a context that is rejected says nothing about the next
+  // the end of one context's features says nothing about the next's
   func receiveFailure() {
-    receiver.ifCurrent(header) { receiver.repo.receiveFailure() }
+    receiver.ifCurrent(context) { receiver.repo.receiveFailure() }
   }
 
   func markEnvironmentStale() {
-    receiver.repo.markEnvironmentStale()
+    receiver.ifCurrent(context) { receiver.repo.markEnvironmentStale() }
   }
 }
 

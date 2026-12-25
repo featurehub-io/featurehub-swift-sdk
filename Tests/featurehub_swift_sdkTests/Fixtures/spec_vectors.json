@@ -914,6 +914,95 @@
       "supplied": "a{,2}",
       "result": true,
       "shows": "{,2} is literal"
+    },
+    {
+      "pattern": "a(?<=a)?",
+      "supplied": "a",
+      "result": false,
+      "shows": "a lookbehind cannot be repeated, so the pattern is not valid"
+    },
+    {
+      "pattern": "a(?=b)?",
+      "supplied": "a",
+      "result": true,
+      "shows": "a lookahead can"
+    },
+    {
+      "pattern": "^\\p{L}$",
+      "supplied": "p{L}",
+      "result": true,
+      "shows": "without flags \\p is the letter p, not a Unicode property"
+    },
+    {
+      "pattern": "^\\p{L}$",
+      "supplied": "o",
+      "result": false,
+      "shows": "so it does not match a letter"
+    },
+    {
+      "pattern": "^\\pL$",
+      "supplied": "pL",
+      "result": true,
+      "shows": "nor does the short form"
+    },
+    {
+      "pattern": "^\\p{2}$",
+      "supplied": "pp",
+      "result": true,
+      "shows": "and {2} after it is a repeat"
+    },
+    {
+      "pattern": "^[\\p{L}]$",
+      "supplied": "L",
+      "result": true,
+      "shows": "in a class it is the characters p { L }"
+    },
+    {
+      "pattern": "^[\\p{L}]$",
+      "supplied": "o",
+      "result": false
+    },
+    {
+      "pattern": "^\\P{L}$",
+      "supplied": "P{L}",
+      "result": true,
+      "shows": "\\P is the letter P"
+    },
+    {
+      "pattern": "^\\P{L}$",
+      "supplied": "1",
+      "result": false,
+      "shows": "not everything but a letter"
+    },
+    {
+      "pattern": "^\\k$",
+      "supplied": "k",
+      "result": true,
+      "shows": "\\k is the letter k where the pattern has no named groups"
+    },
+    {
+      "pattern": "^\\k<a>$",
+      "supplied": "k<a>",
+      "result": true,
+      "shows": "with a name after it too"
+    },
+    {
+      "pattern": "^.$",
+      "supplied": "🍍",
+      "result": false,
+      "shows": ". is one UTF-16 unit, and an emoji is two"
+    },
+    {
+      "pattern": "^..$",
+      "supplied": "🍍",
+      "result": true,
+      "shows": "so two match it"
+    },
+    {
+      "pattern": "^[🍍]$",
+      "supplied": "🍍",
+      "result": false,
+      "shows": "in a class each unit is its own member"
     }
   ],
   "dates": {
@@ -936,5 +1025,52 @@
       "2021-05-05T23:59:59Z",
       "2021-05-05T10:00:00+23:59"
     ]
-  }
+  },
+  "unicode": [
+    {
+      "type": "STRING",
+      "conditional": "EQUALS",
+      "values": [
+        "é"
+      ],
+      "supplied": "é",
+      "result": false
+    },
+    {
+      "type": "STRING",
+      "conditional": "NOT_EQUALS",
+      "values": [
+        "é"
+      ],
+      "supplied": "é",
+      "result": true
+    },
+    {
+      "type": "STRING",
+      "conditional": "ENDS_WITH",
+      "values": [
+        "é"
+      ],
+      "supplied": "café",
+      "result": false
+    },
+    {
+      "type": "STRING",
+      "conditional": "STARTS_WITH",
+      "values": [
+        "e"
+      ],
+      "supplied": "é",
+      "result": true
+    },
+    {
+      "type": "STRING",
+      "conditional": "INCLUDES",
+      "values": [
+        "́"
+      ],
+      "supplied": "é",
+      "result": true
+    }
+  ]
 }

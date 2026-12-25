@@ -33,6 +33,68 @@ final class PollingTests: XCTestCase {
     await waitUntil { changes.values == [["orm", "chago"]] }
   }
 
+  func testTheEndOfTheOldContextIsNotThatOfTheNew() async throws {
+    for (status, secondStatus) in [(403, 200), (236, 200), (403, 403)] {
+      let late = OneShot()
+      let server = try TestServer { request, _, exchange in
+        let old = request.headers["x-featurehub"] == "plan=always-wonder,userkey=ling"
+        Task {
+          if old { await late.wait() }
+          exchange.respond(old ? status : secondStatus, "[\(environment(feature("who", old ? "\"old\"" : "\"new\"")))]")
+        }
+      }
+      let (repo, edge) = try edge(server)
+      edge.contextChangeQueued()
+      let first = Task { await edge.context_change("plan=always-wonder,userkey=ling") }
+      await waitUntil { server.requests.count == 1 }
+      edge.contextChangeQueued()
+      late.fire()
+      await first.value
+      await pause(0.2)
+      await edge.context_change("plan=keep-silent,userkey=ling")
+      XCTAssertEqual(server.requests.count, 2, "\(status)")
+      XCTAssertEqual(repo.feature("who").string, secondStatus == 200 ? "new" : nil, "\(status)")
+      XCTAssertEqual(repo.connectionFailed, secondStatus == 403, "\(status)")
+      XCTAssertFalse(repo.environmentStale, "\(status)")
+    }
+  }
+
+  /// or a CDN would keep one context's features under another's address
+  func testEveryRequestsShaIsOfItsOwnContext() async throws {
+    for (mode, start) in modes {
+      let server = try TestServer { request, _, exchange in
+        let state = feature("who", "\"\(request.headers["x-featurehub"] ?? "")\"")
+        if mode == "streaming" {
+          exchange.stream()
+          exchange.event("features", "[\(state)]", id: "1")
+        } else {
+          exchange.respond(200, "[\(environment(state))]", ["ETag": "\"1\""])
+        }
+      }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+      try start(config)
+      let context = config.newContext()
+      for gap in 0...30 {
+        let first = Task { [user = context.user("ling").attribute("plan", "always-wonder\(gap)")] in await user.build() }
+        if gap > 0 { await pause(Double(gap) / 1000) }
+        _ = await first.value.user("ling").attribute("plan", "keep-silent\(gap)").build()
+        let quick = Task { [user = context.user("ling").attribute("plan", "juad\(gap)")] in await user.build() }
+        await pause(Double(gap) / 1000)
+        await context.user("ling").attribute("plan", "char-siu\(gap)").build()
+        _ = await quick.value
+        XCTAssertEqual(context.string("who"), "plan=char-siu\(gap),userkey=ling", mode)
+      }
+      XCTAssertGreaterThan(server.requests.count, 60, mode)
+      for request in server.requests {
+        let header = try XCTUnwrap(request.headers["x-featurehub"])
+        XCTAssert(request.target.contains("contextSha=\(sha256(header))&"), "\(mode) \(header) \(request.target)")
+        XCTAssertNil(request.headers["if-none-match"], mode)
+        XCTAssertNil(request.headers["last-event-id"], mode)
+      }
+      config.close()
+    }
+  }
+
   func testAnUnchangedAnswerKeepsTheEtag() async throws {
     let server = try TestServer { _, count, exchange in
       switch count {
@@ -50,7 +112,7 @@ final class PollingTests: XCTestCase {
     XCTAssertEqual(repo.feature("orm").number, 1)
     XCTAssertEqual(repo.readiness, .ready)
 
-    await edge.context_change("userkey=ling")
+    await edge.context_change("plan=always-wonder,userkey=ling")
     XCTAssertNil(server.requests.last?.headers["if-none-match"])
   }
 
@@ -79,8 +141,8 @@ final class PollingTests: XCTestCase {
       exchange.respond(count == 1 ? 503 : 200, "[\(environment(feature("orm", "\"sirilak\"")))]")
     }
     let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"]).passivePolling(60)
-    let context = await config.newContext().user("ling").build()
-    await context.user("orm").build()
+    let context = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+    await context.user("ling").attribute("plan", "keep-silent").build()
     XCTAssertEqual(config.repository.readiness, .stalled)
     XCTAssertNil(context.string("tofu"))
     await pause(0.1)
@@ -89,7 +151,7 @@ final class PollingTests: XCTestCase {
     try XCTUnwrap(config.getEdge() as? UseBasedEdge).ensureCacheExpired()
     XCTAssertNil(context.string("tofu")) // which isn't held
     await waitUntil { config.repository.readiness == .ready }
-    XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, ["userkey=ling", "userkey=orm", "userkey=orm"])
+    XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, ["plan=always-wonder,userkey=ling", "plan=keep-silent,userkey=ling", "plan=keep-silent,userkey=ling"])
   }
 
   private typealias Start = (EdgeFeatureHubConfig) throws -> Void
@@ -297,7 +359,7 @@ final class PollingTests: XCTestCase {
       let server = try TestServer { request, _, exchange in
         let user = request.headers["x-featurehub"] ?? ""
         // the first is answered long after we have moved on
-        DispatchQueue.global().asyncAfter(deadline: .now() + (user == "userkey=ling" ? 2 : 0)) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + (user == "plan=always-wonder,userkey=ling" ? 2 : 0)) {
           let state = feature("who", "\"\(user)\"")
           if mode == "streaming" {
             exchange.stream()
@@ -309,17 +371,17 @@ final class PollingTests: XCTestCase {
       }
       let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
       try start(config)
-      let context = config.newContext().user("ling")
+      let context = config.newContext().user("ling").attribute("plan", "always-wonder")
       let first = Task { await context.build() }
       await waitUntil { server.requests.count == 1 }
 
       let began = Date()
-      await context.user("orm").build()
+      await context.user("ling").attribute("plan", "keep-silent").build()
       let took = Date().timeIntervalSince(began)
-      if took > 1 || context.string("who") != "userkey=orm" { slow.append("\(mode) \(took) \(context.string("who") ?? "nil")") }
+      if took > 1 || context.string("who") != "plan=keep-silent,userkey=ling" { slow.append("\(mode) \(took) \(context.string("who") ?? "nil")") }
       _ = await first.value
       await pause(2.2) // the first's answer is not for us any more
-      if context.string("who") != "userkey=orm" || server.requests.count != 2 { slow.append("\(mode) later \(server.requests.count)") }
+      if context.string("who") != "plan=keep-silent,userkey=ling" || server.requests.count != 2 { slow.append("\(mode) later \(server.requests.count)") }
       config.close()
     }
     XCTAssertEqual(slow, [])
@@ -333,13 +395,13 @@ final class PollingTests: XCTestCase {
       let edge = config.getEdge()
       let changes = try XCTUnwrap(edge as? ContextChangeAware)
       changes.contextChangeQueued()
-      await edge.context_change("userkey=kwong")
+      await edge.context_change("plan=juad,userkey=ling")
       // all of them are on their way before the edge is given the first
-      let users = ["ling", "orm", "fiona", "chago", "sirilak"]
-      for _ in users { changes.contextChangeQueued() }
-      for user in users { await edge.context_change("userkey=\(user)") }
+      let plans = ["always-wonder", "keep-silent", "char-siu", "tofu", "uni"]
+      for _ in plans { changes.contextChangeQueued() }
+      for plan in plans { await edge.context_change("plan=\(plan),userkey=ling") }
       await pause(0.1)
-      XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, ["userkey=kwong", "userkey=sirilak"], mode)
+      XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, ["plan=juad,userkey=ling", "plan=uni,userkey=ling"], mode)
       XCTAssertEqual(config.repository.readiness, .ready, mode)
       config.close()
     }
@@ -382,13 +444,13 @@ final class PollingTests: XCTestCase {
           let config = try EdgeFeatureHubConfig(server.url, [key])
           try start(config)
           if started {
-            await config.newContext().user("ling").build()
+            await config.newContext().user("ling").attribute("plan", "always-wonder").build()
             await waitUntil { config.repository.readiness == .ready }
           }
           config.close()
           (config.getEdge() as? UseBasedEdge)?.ensureCacheExpired()
 
-          let context = await config.newContext().user("orm").build()
+          let context = await config.newContext().user("ling").attribute("plan", "keep-silent").build()
           _ = context.string("orm")
           _ = context.string("tofu")
           await pause(0.1)
@@ -411,11 +473,11 @@ final class PollingTests: XCTestCase {
     for key in ["default/uni/ling", "default/uni/ling*orm"] {
       let source = Source()
       let config = try EdgeFeatureHubConfig("http://localhost", [key]).featureSource { _ in source }
-      await config.newContext().user("ling").build()
+      await config.newContext().user("ling").attribute("plan", "always-wonder").build()
       await waitUntil { source.calls.values.count == 1 }
       config.close()
       config.close()
-      let context = await config.newContext().user("orm").build()
+      let context = await config.newContext().user("ling").attribute("plan", "keep-silent").build()
       _ = context.string("orm")
       await pause(0.05)
       XCTAssertEqual(source.calls.values.dropFirst(), ["close"])
@@ -472,7 +534,7 @@ final class PollingTests: XCTestCase {
     await edge.poll()
     edge.ensureCacheExpired()
     await edge.poll()
-    await edge.context_change("userkey=orm")
+    await edge.context_change("plan=keep-silent,userkey=ling")
 
     XCTAssertEqual(server.requests.count, 1)
     XCTAssertEqual(repo.feature("orm").string, "x")
@@ -521,7 +583,7 @@ final class PollingTests: XCTestCase {
     await pause(1.8)
     XCTAssertEqual(server.requests.count, 3)
     // a new context still gets its features, but that is all
-    await edge.context_change("userkey=orm")
+    await edge.context_change("plan=keep-silent,userkey=ling")
     await pause(1.8)
     XCTAssertEqual(server.requests.count, 4)
   }
@@ -576,8 +638,8 @@ final class PollingTests: XCTestCase {
     let config = try EdgeFeatureHubConfig(server.url, ["uni/ling"])
     let seen = Recorder<Readiness>()
     config.repository.addReadinessListener(seen.add)
-    let ctx = await config.newContext().user("ling").build()
-    await ctx.user("orm").build()
+    let ctx = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+    await ctx.user("ling").attribute("plan", "keep-silent").build()
 
     XCTAssertEqual(ctx.string("orm"), "x")
     XCTAssertTrue(config.connectionFailed)
@@ -592,12 +654,12 @@ final class PollingTests: XCTestCase {
       }
     }
     let config = try EdgeFeatureHubConfig(server.url, ["uni/ling"]).passivePolling(0)
-    let ctx = await config.newContext().user("ling").build()
-    ctx.user("orm")
+    let ctx = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+    ctx.user("ling").attribute("plan", "keep-silent")
     let first = Task { await ctx.build() }
     await waitUntil { server.requests.count == 2 }
     await ctx.build()
-    XCTAssertEqual(ctx.string("orm"), "userkey=orm")
+    XCTAssertEqual(ctx.string("orm"), "plan=keep-silent,userkey=ling")
     _ = await first.value
     await ctx.build()
     XCTAssertEqual(server.requests.count, 2)
@@ -608,8 +670,8 @@ final class PollingTests: XCTestCase {
       exchange.respond(count == 1 ? 500 : 200, "[\(environment(feature("orm", "\"\(count)\"")))]")
     }
     let config = try EdgeFeatureHubConfig(server.url, ["uni/ling"]).passivePolling(0)
-    let ctx = await config.newContext().user("ling").build()
-    await ctx.user("orm").build()
+    let ctx = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+    await ctx.user("ling").attribute("plan", "keep-silent").build()
     XCTAssertEqual(ctx.string("orm"), "0")
     XCTAssertEqual(ctx.readiness, .stalled)
     await pause(0.2)

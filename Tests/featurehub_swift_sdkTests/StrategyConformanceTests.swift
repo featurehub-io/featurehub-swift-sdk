@@ -44,6 +44,7 @@ final class StrategyConformanceTests: XCTestCase {
     let matcher: [Vector]
     let utc: [Vector]
     let lists: [Vector]
+    let unicode: [Vector]
     struct ContextSha: Decodable {
       let attributes: [String: [AnyCodable?]]
       let header: String?
@@ -119,6 +120,7 @@ final class StrategyConformanceTests: XCTestCase {
     let vectors: SpecVectors = try load("spec_vectors")
     try check(vectors.matcher)
     try check(vectors.lists)
+    try check(vectors.unicode)
     for v in vectors.percentage_keys {
       XCTAssertEqual(try EvaluationAttributes(v.context).percentageKey(v.percentageAttributes), v.key)
     }
@@ -126,9 +128,24 @@ final class StrategyConformanceTests: XCTestCase {
 
   func testRegexVectors() throws {
     let vectors: SpecVectors = try load("spec_vectors")
-    XCTAssertEqual(vectors.regex.count, 24)
+    XCTAssertEqual(vectors.regex.count, 39)
     for v in vectors.regex {
       XCTAssertEqual(JavaScriptRegex.search(v.pattern, in: v.supplied), v.result, v.pattern)
+    }
+  }
+
+  /// what JavaScript answers, for the halves of an emoji and for the characters that are for private use
+  func testHalvesOfCharactersInRanges() {
+    let (pineapple, privateUse) = ("🍍", "\u{E03C}\u{E74D}")
+    for (pattern, text, matches) in [
+      ("^🍍$", pineapple, true), ("^🍍$", privateUse, false), (#"^\ud83c\udf4d$"#, pineapple, true), (#"^\ud83c\udf4d$"#, privateUse, false),
+      (#"^[\u0080-\uffff]{2}$"#, pineapple, true), (#"^[\u0080-\uffff]{2}$"#, privateUse, true), (#"^[\ud800-\uffff]{2}$"#, pineapple, true),
+      (#"^[\ud800-\uffff]{2}$"#, privateUse, true), (#"^[\t-\udbff]"#, pineapple, true), (#"^[\t-\udbff]{2}$"#, pineapple, false),
+      (#"^[\ue000-\uf8ff]"#, pineapple, false), (#"^[\ue000-\uf8ff]{2}$"#, privateUse, true), (#"^[^\u0000-\uffff]"#, pineapple, false),
+      (#"^[\ue000-\ud800]"#, privateUse, false), (#"^[\ud800-\udbff][\udc00-\udfff]$"#, pineapple, true), (#"^[\ud800-\udfff]"#, privateUse, false),
+      (#"^[a-z\ud800-\uffff0-9]{4}$"#, "o🍍1", true), (#"^[ก-\uffff]+$"#, "หลิง🍍", true), (#"^[ก-\uffff]+$"#, "orm", false)
+    ] {
+      XCTAssertEqual(JavaScriptRegex.search(pattern, in: text), matches, "\(pattern) \(text)")
     }
   }
 
