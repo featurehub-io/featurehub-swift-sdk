@@ -15,6 +15,8 @@ public struct FeatureEnvironmentCollection: Codable, JSONEncodable, Hashable {
 
     public var id: UUID
     public var features: [FeatureState]?
+    /** The polling interval, in seconds, the server would like clients to use for this environment, overriding the interval the SDK was configured with. Nil if the environment has no override. */
+    public var pollInterval: Int?
 
     public init(id: UUID, features: [FeatureState]? = nil) {
         self.id = id
@@ -24,6 +26,18 @@ public struct FeatureEnvironmentCollection: Codable, JSONEncodable, Hashable {
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case id
         case features
+        case pollInterval
+    }
+
+    // Decodable protocol methods
+
+    /** a feature that can't be used is left out, rather than losing all of the others with it */
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = UUID(featureHubId: try container.decode(String.self, forKey: .id))
+        features = try container.decodeIfPresent([LenientFeatureState].self, forKey: .features)?.compactMap { $0.feature }
+        // anything but a whole number is ignored
+        pollInterval = (try? container.decodeIfPresent(Double.self, forKey: .pollInterval)).flatMap { Int(exactly: $0) }
     }
 
     // Encodable protocol methods
@@ -32,6 +46,7 @@ public struct FeatureEnvironmentCollection: Codable, JSONEncodable, Hashable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encodeIfPresent(features, forKey: .features)
+        try container.encodeIfPresent(pollInterval, forKey: .pollInterval)
     }
 }
 

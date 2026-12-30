@@ -1,0 +1,10 @@
+# the context is the root of the repository, and only these are needed from it
+*
+!Package.swift
+!Sources
+!examples/TodoServer
+**/.build
+**/.git
+**/.swiftpm
+**/.DS_Store
+examples/TodoServer/.env*

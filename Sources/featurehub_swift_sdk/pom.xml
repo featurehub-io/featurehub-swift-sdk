@@ -58,6 +58,9 @@
             <phase>generate-sources</phase>
             <configuration>
               <output>${project.basedir}/swift-api</output>
+              <!-- The models have been added to by hand since they were generated. Generating them again, from this or a
+                   newer definition, loses that and changes the public API (what is optional, and the order of the
+                   arguments of each init). -->
               <inputSpec>http://api.dev.featurehub.io/edge/1.1.4.yaml</inputSpec>
               <generatorName>swift5</generatorName>
               <generateApis>true</generateApis>

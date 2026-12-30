@@ -36,7 +36,12 @@ struct exampleTodoApp: App {
 
       logger.trace("Initializing the FeatureHub Connection")
       Task.detached(operation: { // background this update
-       await context.build()
+        do {
+          try await context.build()
+        } catch {
+          // it is another user's, which with a server evaluated key needs a new config
+          logger.error("\(error.localizedDescription)")
+        }
       })
       }
   

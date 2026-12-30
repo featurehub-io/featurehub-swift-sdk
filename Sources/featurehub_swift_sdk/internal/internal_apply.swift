@@ -1,3 +1,4 @@
+import AnyCodable
 import Foundation
 
 public class AppliedValue {
@@ -10,85 +11,47 @@ public class AppliedValue {
   }
 }
 
+/// the value an interceptor gives a feature. Nil is no value, and a string is converted to the type the
+/// feature has.
 public class InterceptorValue {
   let val: Any?
 
-  init(_ val: Any?) {
+  public init(_ val: Any?) {
     self.val = val
   }
 
   func cast(_ expectedType: FeatureValueType) -> Any? {
-    if (nil == val) {
+    guard let val = val else {
       return nil
     }
 
+    let attribute = AttributeValue(any: val)
+
     switch expectedType {
-
     case .boolean:
-      if val is Bool {
-        return val
-      } else if val is String {
-        return (val as? String)?.lowercased() == "true"
+      switch attribute {
+      case .boolean(let value): return value
+      case .string(let value): return value.lowercased() == "true"
+      default: return false
       }
-
-      return false
     case .string, .json:
-      if (val is String) {
-        return val
-      }
-      return String(describing: val)
+      return attribute?.text ?? String(describing: val)
     case .number:
-      if (val is Int) {
-        return Double(val as! Int)
-      } else if (val is Float) {
-        return Double(val as! Float)
-      } else if (val is Double) {
-        return val as! Double
-      } else if (val is String) {
-        return Double(val as! String)
+      switch attribute {
+      case .integer(let value): return Double(value)
+      case .number(let value): return value
+      case .string(let value): return Double(value)
+      default: return nil
       }
-
-      return nil
     }
   }
 
   func toString(_ expectedType: FeatureValueType) -> String? {
-    if (nil == val) {
-      return nil
-    }
-
-    switch expectedType {
-
-    case .boolean:
-      if val is Bool {
-        return (val as! Bool) ? "true" : "false"
-      } else if val is String {
-        return ((val as? String)?.lowercased() == "true") ? "true" : "false"
-      }
-
-      return "false"
-    case .string, .json:
-      if (val is String) {
-        return val as? String
-      }
-      return String(describing: val)
-    case .number:
-      var d: Double?
-      if (val is Int) {
-        d = Double(val as! Int)
-      } else if (val is Float) {
-        d =  Double(val as! Float)
-      } else if (val is Double) {
-        d = val as? Double
-      } else if (val is String) {
-        d = Double(val as! String)
-      }
-
-      if let dbl = d {
-        return String(dbl)
-      }
-
-      return nil
+    switch cast(expectedType) {
+    case nil: return nil
+    case let value as Bool: return value ? "true" : "false"
+    case let value as Double: return String(value)
+    case let value?: return value as? String
     }
   }
 }
