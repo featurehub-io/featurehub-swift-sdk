@@ -396,10 +396,15 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
     let ctx = newContext()
 
     Task.detached(operation: { // background this update
-      if let ctx = ctx as? ServerEvalFeatureContext {
-        _ = await ctx.build(connecting: true)
-      } else {
-        await ctx.build()
+      do {
+        if let ctx = ctx as? ServerEvalFeatureContext {
+          _ = try await ctx.build(connecting: true)
+        } else {
+          try await ctx.build()
+        }
+      } catch {
+        // there is nobody to throw it to
+        logger.error("the context hasn't been changed. \(kind(of: error))")
       }
     })
 

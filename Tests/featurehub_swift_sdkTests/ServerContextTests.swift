@@ -33,7 +33,7 @@ final class ServerContextTests : QuickSpec {
                     e.context_change(equal(to: "")).thenDoNothing()
                 }
 
-                await ctx.build()
+                try! await ctx.build()
 
                 verify(edge).context_change(equal(to: ""))
                 verify(repo).contextChanging()
@@ -48,8 +48,8 @@ final class ServerContextTests : QuickSpec {
                     e.context_change(equal(to: expected)).thenDoNothing()
                 }
 
-                await ctx.build()
-                await ctx.build()
+                try! await ctx.build()
+                try! await ctx.build()
 
                 verify(edge).context_change(equal(to: expected))
                 verify(repo).contextChanging()
@@ -64,8 +64,8 @@ final class ServerContextTests : QuickSpec {
                     e.context_change(equal(to: expected)).thenDoNothing()
                 }
 
-                await ctx.build()
-                await ctx.build()
+                try! await ctx.build()
+                try! await ctx.build()
 
                 verify(edge).context_change(equal(to: expected))
                 verify(repo).contextChanging()

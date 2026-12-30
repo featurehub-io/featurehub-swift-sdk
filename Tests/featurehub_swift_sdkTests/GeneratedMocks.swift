@@ -2348,11 +2348,11 @@ public class MockClientContext: ClientContext, Cuckoo.ProtocolMock {
     
     
     
-    public func build() async -> ClientContext {
+    public func build() async throws -> ClientContext {
         
-    return await cuckoo_manager.call(
+    return try await cuckoo_manager.callThrows(
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """,
             parameters: (),
             escapingParameters: (),
@@ -2360,7 +2360,7 @@ public class MockClientContext: ClientContext, Cuckoo.ProtocolMock {
                 
                 Cuckoo.MockManager.crashOnProtocolSuperclassCall()
                 ,
-            defaultCall: await __defaultImplStub!.build())
+            defaultCall: try await __defaultImplStub!.build())
         
     }
     
@@ -2581,11 +2581,11 @@ public class MockClientContext: ClientContext, Cuckoo.ProtocolMock {
         
         
         
-        func build() -> Cuckoo.ProtocolStubFunction<(), ClientContext> {
+        func build() -> Cuckoo.ProtocolStubThrowingFunction<(), ClientContext> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockClientContext.self, method:
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """, parameterMatchers: matchers))
         }
         
@@ -2836,7 +2836,7 @@ public class MockClientContext: ClientContext, Cuckoo.ProtocolMock {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return cuckoo_manager.verify(
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -3009,7 +3009,7 @@ public class ClientContextStub: ClientContext {
     
     
     
-    public func build() async -> ClientContext  {
+    public func build() async throws -> ClientContext  {
         return DefaultValueRegistry.defaultValue(for: (ClientContext).self)
     }
     
@@ -3479,19 +3479,19 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
     
     
     
-    public override func build() async -> ClientContext {
+    public override func build() async throws -> ClientContext {
         
-    return await cuckoo_manager.call(
+    return try await cuckoo_manager.callThrows(
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """,
             parameters: (),
             escapingParameters: (),
             superclassCall:
                 
-                await super.build()
+                try await super.build()
                 ,
-            defaultCall: await __defaultImplStub!.build())
+            defaultCall: try await __defaultImplStub!.build())
         
     }
     
@@ -3757,11 +3757,11 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
         
         
         
-        func build() -> Cuckoo.ClassStubFunction<(), ClientContext> {
+        func build() -> Cuckoo.ClassStubThrowingFunction<(), ClientContext> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockBaseClientContext.self, method:
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """, parameterMatchers: matchers))
         }
         
@@ -4049,7 +4049,7 @@ public class MockBaseClientContext: BaseClientContext, Cuckoo.ClassMock {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return cuckoo_manager.verify(
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -4264,7 +4264,7 @@ public class BaseClientContextStub: BaseClientContext {
     
     
     
-    public override func build() async -> ClientContext  {
+    public override func build() async throws -> ClientContext  {
         return DefaultValueRegistry.defaultValue(for: (ClientContext).self)
     }
     
@@ -6082,11 +6082,11 @@ import Foundation
     
     
     
-    public func build() async -> ClientContext {
+    public func build() async throws -> ClientContext {
         
-    return await cuckoo_manager.call(
+    return try await cuckoo_manager.callThrows(
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """,
             parameters: (),
             escapingParameters: (),
@@ -6094,7 +6094,7 @@ import Foundation
                 
                 Cuckoo.MockManager.crashOnProtocolSuperclassCall()
                 ,
-            defaultCall: await __defaultImplStub!.build())
+            defaultCall: try await __defaultImplStub!.build())
         
     }
     
@@ -6333,11 +6333,11 @@ import Foundation
         
         
         
-        func build() -> Cuckoo.ProtocolStubFunction<(), ClientContext> {
+        func build() -> Cuckoo.ProtocolStubThrowingFunction<(), ClientContext> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockInternalContext.self, method:
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """, parameterMatchers: matchers))
         }
         
@@ -6607,7 +6607,7 @@ import Foundation
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return cuckoo_manager.verify(
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -6799,7 +6799,7 @@ import Foundation
     
     
     
-    public func build() async -> ClientContext  {
+    public func build() async throws -> ClientContext  {
         return DefaultValueRegistry.defaultValue(for: (ClientContext).self)
     }
     
@@ -7009,19 +7009,19 @@ import Foundation
     
     
     
-     override func build() async -> ClientContext {
+     override func build() async throws -> ClientContext {
         
-    return await cuckoo_manager.call(
+    return try await cuckoo_manager.callThrows(
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """,
             parameters: (),
             escapingParameters: (),
             superclassCall:
                 
-                await super.build()
+                try await super.build()
                 ,
-            defaultCall: await __defaultImplStub!.build())
+            defaultCall: try await __defaultImplStub!.build())
         
     }
     
@@ -7458,11 +7458,11 @@ import Foundation
         
         
         
-        func build() -> Cuckoo.ClassStubFunction<(), ClientContext> {
+        func build() -> Cuckoo.ClassStubThrowingFunction<(), ClientContext> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockClientEvalFeatureContext.self, method:
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """, parameterMatchers: matchers))
         }
         
@@ -7731,7 +7731,7 @@ import Foundation
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return cuckoo_manager.verify(
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -8022,7 +8022,7 @@ import Foundation
     
     
     
-     override func build() async -> ClientContext  {
+     override func build() async throws -> ClientContext  {
         return DefaultValueRegistry.defaultValue(for: (ClientContext).self)
     }
     
@@ -8288,19 +8288,19 @@ import Foundation
     
     
     
-     override func build() async -> ClientContext {
+     override func build() async throws -> ClientContext {
         
-    return await cuckoo_manager.call(
+    return try await cuckoo_manager.callThrows(
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """,
             parameters: (),
             escapingParameters: (),
             superclassCall:
                 
-                await super.build()
+                try await super.build()
                 ,
-            defaultCall: await __defaultImplStub!.build())
+            defaultCall: try await __defaultImplStub!.build())
         
     }
     
@@ -8749,11 +8749,11 @@ import Foundation
         
         
         
-        func build() -> Cuckoo.ClassStubFunction<(), ClientContext> {
+        func build() -> Cuckoo.ClassStubThrowingFunction<(), ClientContext> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockServerEvalFeatureContext.self, method:
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """, parameterMatchers: matchers))
         }
         
@@ -9040,7 +9040,7 @@ import Foundation
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return cuckoo_manager.verify(
     """
-    build() async -> ClientContext
+    build() async throws -> ClientContext
     """, callMatcher: callMatcher, parameterMatchers: matchers, sourceLocation: sourceLocation)
         }
         
@@ -9354,7 +9354,7 @@ import Foundation
     
     
     
-     override func build() async -> ClientContext  {
+     override func build() async throws -> ClientContext  {
         return DefaultValueRegistry.defaultValue(for: (ClientContext).self)
     }
     

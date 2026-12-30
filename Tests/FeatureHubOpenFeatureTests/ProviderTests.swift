@@ -318,7 +318,7 @@ final class ProviderTests: XCTestCase {
           }
         }
       }
-      let context = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+      let context = try await config.newContext().user("ling").attribute("plan", "always-wonder").build()
       XCTAssertEqual(context.string("who"), "always-wonder")
 
       let changed = on("keep-silent")
@@ -639,6 +639,59 @@ final class ProviderTests: XCTestCase {
     await expect(events, ["error invalidContext", "ready"])
   }
 
+  /// it can't be started again, and neither it nor another with its config gives anyone the user's values
+  func testAProviderThatHasBeenShutDownGivesAnotherUserNothing() async throws {
+    let (provider, config, source, _) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
+    await provider.initialize(initialContext: on("always-wonder")).value
+    await provider.shutdown().value
+    for next in [provider, FeatureHubProvider(config)] {
+      for other in [user("orm"), ImmutableContext()] {
+        await next.onContextSet(oldContext: nil, newContext: other).value
+        XCTAssertThrowsError(try next.getStringEvaluation(key: "who", defaultValue: "", context: other))
+        await next.initialize(initialContext: other).value
+        await next.onContextSet(oldContext: nil, newContext: other).value
+        assertThrows(.providerFatal) { try next.getStringEvaluation(key: "who", defaultValue: "", context: other) }
+        XCTAssertEqual(next.status, .fatal)
+      }
+    }
+    XCTAssertEqual(source.contexts, ["plan=always-wonder,userkey=ling"])
+  }
+
+  /// the application has already built the config's context
+  func testAProviderIsForTheUserItsConfigIsFor() async throws {
+    for other in [user("orm"), ImmutableContext()] {
+      let (provider, config, source, events) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
+      try await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+      await provider.initialize(initialContext: other).value
+      assertThrows(.invalidContext) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: other) }
+      XCTAssertEqual(source.contexts, ["plan=always-wonder,userkey=ling"])
+      await provider.onContextSet(oldContext: other, newContext: on("always-wonder")).value
+      XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")).value, "plan=always-wonder,userkey=ling")
+      XCTAssertEqual(source.contexts, ["plan=always-wonder,userkey=ling"])
+      await expect(events, ["error invalidContext", "ready"])
+    }
+
+    // an anonymous user is one too, and their plan can change
+    let paid = ImmutableContext(attributes: ["plan": .string("keep-silent")])
+    let (theirs, anonymous, asked, _) = try setUp("omu/ling", onContext: { $0.send(made("who", $1)) })
+    try await anonymous.newContext().attribute("plan", "always-wonder").build()
+    await theirs.initialize(initialContext: paid).value
+    XCTAssertEqual(try theirs.getStringEvaluation(key: "who", defaultValue: "", context: paid).value, "plan=keep-silent")
+    XCTAssertEqual(asked.contexts, ["plan=always-wonder", "plan=keep-silent"])
+
+    // the user's plan has changed since, and its features never come
+    let (provider, config, source, events) = try setUp("omu/ling", wait: 0.2) { source, header in
+      if header.contains("always-wonder") { source.send(made("who", header)) }
+    }
+    try await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+    let starting = provider.initialize(initialContext: on("keep-silent"))
+    assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("keep-silent")) }
+    await starting.value
+    assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("keep-silent")) }
+    await expect(events, ["error general"])
+    XCTAssertEqual(source.contexts, ["plan=always-wonder,userkey=ling", "plan=keep-silent,userkey=ling"])
+  }
+
   func testAClientEvaluatedKeyIsForAnyNumberOfUsers() async throws {
     let provider = try await started([made("orm", "kornaphat")])
     for key in ["ling", "orm"] {
@@ -714,6 +767,9 @@ final class ProviderTests: XCTestCase {
       await provider.onContextSet(oldContext: nil, newContext: on("keep-silent")).value
       XCTAssertEqual(try who("keep-silent"), "plan=keep-silent,userkey=ling")
       XCTAssertEqual(answers.headers.count, 3)
+      // events are told a moment later
+      let end = Date() + 3
+      while events.values.last != "contextChanged" && Date() < end { try await Task.sleep(nanoseconds: 5_000_000) }
       XCTAssertEqual(events.values.last, "contextChanged")
     }
   }
@@ -744,10 +800,22 @@ final class ProviderTests: XCTestCase {
       for active in [false, true] {
         let (provider, answers, _) = try polling("omu/ling", interval, active: active) { _, header in header }
         assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")) }
-        let starting = provider.initialize(initialContext: on("always-wonder"))
-        assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")) }
-        await starting.value
+        // features that are held and that aren't are read all the while
+        func reading(_ plan: String, _ change: Future<Void, Never>) async {
+          let reads = Task {
+            while !Task.isCancelled {
+              for key in ["who", "fiona"] { _ = try? provider.getStringEvaluation(key: key, defaultValue: "", context: on(plan)) }
+              try? await Task.sleep(nanoseconds: 2_000_000)
+            }
+          }
+          await change.value
+          reads.cancel()
+          await reads.value
+        }
+        await reading("always-wonder", provider.initialize(initialContext: on("always-wonder")))
         XCTAssertEqual(answers.headers, ["plan=always-wonder,userkey=ling"], "\(interval) \(active)")
+        await reading("keep-silent", provider.onContextSet(oldContext: on("always-wonder"), newContext: on("keep-silent")))
+        XCTAssertEqual(answers.headers, ["plan=always-wonder,userkey=ling", "plan=keep-silent,userkey=ling"], "\(interval) \(active)")
       }
     }
   }

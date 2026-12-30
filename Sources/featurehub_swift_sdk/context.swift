@@ -33,8 +33,12 @@ public protocol ClientContext {
   func exists(_ key: String) -> Bool?
   var readiness: Readiness { get }
 
+  /// Uses the context as it is now. With a server evaluated key this asks for its features and waits for them, for
+  /// up to 30 seconds. That they haven't arrived isn't an error: see `readiness`.
+  /// - Throws: `AnotherUserError` if the key is server evaluated and this is another user's context. Nothing is asked
+  ///   for, and the context goes back to what it was.
   @discardableResult
-  func build() async -> ClientContext
+  func build() async throws -> ClientContext
 }
 
 public class BaseClientContext : ClientContext {
@@ -161,7 +165,7 @@ public class BaseClientContext : ClientContext {
   public var readiness: Readiness { get { repo.readiness }}
 
   @discardableResult
-  public func build() async -> ClientContext {
+  public func build() async throws -> ClientContext {
     self
   }
 

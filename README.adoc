@@ -43,11 +43,12 @@ like. The strategies, and whatever is in them, can be seen by anybody with the a
 A server evaluated key is for one user, one config (or OpenFeature provider) and one context. Never, ever more.
 
 The first context you build says who the user is, so set the user key before that: without one the user is anonymous. A
-context with another user key is refused, and signing in and signing out both count. `build()` then logs an error, asks for
-nothing, and puts the context back to what it was. When somebody else signs in to your app, close the config (or provider)
-and make a new one. A server that handles many users needs a client evaluated key.
+context with another user key is refused, and signing in and signing out both count. `build()` then throws an
+`AnotherUserError`, asks for nothing, and puts the context back to what it was. When somebody else signs in to your app,
+close the config (or provider) and make a new one. A closed config is still for its one user, and can't be started again.
+A server that handles many users needs a client evaluated key.
 
-`start()` only connects, in the background, so you can still say who the user is after it.
+`start()` only connects, in the background, so you can still say who the user is after it, before you first call `build()`.
 
 Changing your one user's own attributes on that context is fine. `build()` waits for their new values, for up to 30
 seconds. Until they arrive, or if the request fails, you get the previous values and `context.readiness`
@@ -66,8 +67,11 @@ values given that set of attributes.
 
 [source,swift]
 ----
-await context.user("user@email.com").attribute("warehouseId", warehouseId).build()
+try await context.user("user@email.com").attribute("warehouseId", warehouseId).build()
 ----
+
+`build()` only throws if the context is <<keys,another user's>>. Features that haven't arrived aren't an error:
+`context.readiness` tells you that.
 
 With a server evaluated key that has to be the context of <<keys,your one user>>: change their attributes, but never
 change it to another user.
@@ -111,7 +115,8 @@ it waits before reconnecting, and how many times it tries, can be changed with a
 `cacheTimeout(seconds)` is an older name for passive polling. It doesn't throw: if the interval isn't allowed that is
 logged, and 5 seconds is used.
 
-Call `config.close()` when you have finished with it.
+Call `config.close()` when you have finished with it. That is for good: nothing makes it connect again, so create a new
+config if you need one.
 
 === Are the features ready?
 
@@ -189,6 +194,45 @@ a proxy for example.
 * `featureStore(_:)` attaches a `FeatureStore`, which can keep the features and supply them until FeatureHub does. If
 `FeatureStoreTarget.sendsContext` is true the features are for one context, so keep each context's apart.
 * `usagePlugin(_:)` is given what you pass to `recordUsage(_:context:params:)`, to send on to an analytics tool.
+
+=== What is logged
+
+The SDK logs with https://github.com/apple/swift-log[swift-log], and never logs an API key, a password, the query of a URL
+or the user's context.
+
+Apple's own networking can. If the environment variable `CFNETWORK_DIAGNOSTICS` is set for your app, the system's log has
+each request in full, with its API key, any password and the user's context. It is off unless you set it, so only do that
+while you are looking into a problem, and take care who you give that log to.
+
+What you give the SDK is yours to look after. Anything in your `sessionConfiguration(_:)` that handles requests, such as
+one of its `protocolClasses` or a proxy, sees each URL and header in full, and your own `featureSource(_:)`,
+`featureStore(_:)` or `usagePlugin(_:)` sees what it is given. The SDK can't control what they log.
+
+=== Upgrading from 1.0
+
+`build()` can now throw, so each call to it needs a `try`:
+
+[source,swift]
+----
+await context.user("user@email.com").build()      // 1.0
+
+try await context.user("user@email.com").build()  // 2.0
+----
+
+It throws an `AnotherUserError` when a context with a server evaluated key is given another user's key, or loses the one it
+had. With a client evaluated key it never does. If your app changes user on one config, which used to work, it needs a new
+config for each user:
+
+[source,swift]
+----
+func signedIn(_ email: String) async throws {
+    config.close()
+    config = try EdgeFeatureHubConfig("https://featurehub-url", ["api-key"])
+    context = try await config.newContext().user(email).build()
+}
+----
+
+If you have a `ClientContext` of your own, such as a mock, its `build()` can stay as it is.
 
 == OpenFeature
 
@@ -274,7 +318,12 @@ to "build" - which will cause the features to get grabbed and put in the reposit
 context.user("me@me.com").attribute("factoryId", "10")
 
 Task.detached(operation: { // background this update
-  await context.build()
+  do {
+    try await context.build()
+  } catch {
+    // it is another user's, which with a server evaluated key needs a new config
+    logger.error("\(error.localizedDescription)")
+  }
 })
 ----
 

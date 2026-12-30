@@ -55,7 +55,7 @@ final class SourceTests: XCTestCase {
     }
     let config = try EdgeFeatureHubConfig(featuresUrl: server.url + "/api?app=web&country=old").headers(["x-shop": "omu"])
     let ctx = config.newContext()
-    await ctx.attributes("tags", ["a", "b,c"]).user("ling").attribute("plan", "kwong pastry").country(.thailand).build()
+    try await ctx.attributes("tags", ["a", "b,c"]).user("ling").attribute("plan", "kwong pastry").country(.thailand).build()
     XCTAssertEqual(ctx.string("who"), "0")
     XCTAssertEqual(server.requests[0].target, "/api?app=web&country=thailand&plan=kwong%20pastry&tags=a&tags=b%2Cc&userkey=ling")
     XCTAssertEqual(server.requests[0].headers["x-shop"], "omu")
@@ -66,10 +66,10 @@ final class SourceTests: XCTestCase {
     XCTAssertEqual(edge.etag, "\"abc0\"")
 
     // there, a failure, and back again. A 304 would leave the repository without the right features
-    await ctx.clear().user("ling").attribute("plan", "tofu").build()
-    await ctx.clear().user("ling").attribute("plan", "char-siu").build()
+    try await ctx.clear().user("ling").attribute("plan", "tofu").build()
+    try await ctx.clear().user("ling").attribute("plan", "char-siu").build()
     XCTAssertEqual(ctx.readiness, .stalled)
-    await ctx.clear().user("ling").attribute("plan", "tofu").build()
+    try await ctx.clear().user("ling").attribute("plan", "tofu").build()
     XCTAssertEqual(ctx.readiness, .ready)
     XCTAssertEqual(ctx.string("who"), "3")
     XCTAssertEqual(server.requests.map { $0.headers["if-none-match"] }, [nil, nil, nil, nil])
@@ -79,7 +79,7 @@ final class SourceTests: XCTestCase {
     let strategies = #","strategies":[{"id":"nz","value":"green","attributes":[{"conditional":"EQUALS","fieldName":"userkey","type":"STRING","values":["orm"]}]}]"#
     let server = try TestServer { _, _, exchange in exchange.respond(200, "[\(feature("colour", "\"blue\"", extra: strategies))]") }
     let config = try EdgeFeatureHubConfig(featuresUrl: server.url + "/api", sendContext: false)
-    let ctx = await config.newContext().user("orm").build()
+    let ctx = try await config.newContext().user("orm").build()
     await config.waitForReadiness()
     XCTAssertEqual(ctx.string("colour"), "green")
     XCTAssertEqual(server.requests.map { $0.target }, ["/api"])
@@ -90,7 +90,7 @@ final class SourceTests: XCTestCase {
                                  (200, #"{"features":[{"id":"a","key":"k","type":"STRING"}]}"#, false), (200, #"{"sha":"x"}"#, false), (200, "<html/>", false)] {
       let server = try TestServer { _, _, exchange in exchange.respond(status, body) }
       let config = try EdgeFeatureHubConfig(featuresUrl: server.url)
-      await config.newContext().build()
+      try await config.newContext().build()
       XCTAssertEqual(config.repository.readiness, dead ? .failed : .notReady, "\(status) \(body)")
     }
   }
@@ -119,7 +119,7 @@ final class SourceTests: XCTestCase {
       source = PushSource($0)
       return source!
     }
-    let ctx = await config.newContext().user("ling").build()
+    let ctx = try await config.newContext().user("ling").build()
     XCTAssertEqual(ctx.string("who"), "userkey=ling")
     XCTAssertEqual(source?.target.sendsContext, true)
     XCTAssertEqual(source?.target.headers, ["a": "b"])
@@ -158,7 +158,7 @@ final class SourceTests: XCTestCase {
     XCTAssertTrue(target.connectsToFeatureHub && !target.clientEvaluated && target.sendsContext)
     XCTAssertNil(target.contextHeader)
 
-    let ctx = await config.newContext().user("ling").build()
+    let ctx = try await config.newContext().user("ling").build()
     XCTAssertEqual(target.contextHeader, "userkey=ling")
     XCTAssertEqual(ctx.string("orm"), "hub")
     await waitUntil { store.seen.values.last == "featurehub-edge features [\"orm\"]" }
@@ -254,12 +254,12 @@ final class SourceTests: XCTestCase {
     var target: FeatureSourceTarget?
     let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { target = $0; return source }
     let state = FeatureState(featureId: "1", key: "who", version: 1, type: .string, value: "mango")
-    let context = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+    let context = try await config.newContext().user("ling").attribute("plan", "always-wonder").build()
     let first = try XCTUnwrap(target).receiver(forContext: "plan=always-wonder,userkey=ling")
     first.receive(features: [state], source: FeatureSource.featureHub)
     XCTAssertEqual(context.string("who"), "mango")
 
-    await context.user("ling").attribute("plan", "keep-silent").build()
+    try await context.user("ling").attribute("plan", "keep-silent").build()
     first.receive(features: [], source: FeatureSource.featureHub)
     first.receive(deleted: state, source: FeatureSource.featureHub)
     first.receive(feature: FeatureState(featureId: "1", key: "who", version: 2, type: .string, value: "late"), source: FeatureSource.featureHub)
@@ -271,7 +271,7 @@ final class SourceTests: XCTestCase {
     XCTAssertFalse(config.environmentStale)
 
     // the same context again is another one, as what was asked for the first time may be out of date
-    await context.user("ling").attribute("plan", "always-wonder").build()
+    try await context.user("ling").attribute("plan", "always-wonder").build()
     first.receive(features: [], source: FeatureSource.featureHub)
     XCTAssertEqual(context.string("who"), "mango")
     XCTAssertEqual(context.readiness, .stalled)
@@ -297,7 +297,7 @@ final class SourceTests: XCTestCase {
       let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { _ in source }
       let context = config.newContext().user("ling")
       await withTaskGroup(of: Void.self) { group in
-        group.addTask { await context.build() }
+        group.addTask { try! await context.build() }
         group.addTask {
           usleep(UInt32.random(in: 0...60))
           config.close()

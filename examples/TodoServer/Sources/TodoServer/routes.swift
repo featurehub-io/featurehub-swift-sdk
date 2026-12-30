@@ -25,8 +25,8 @@ func routes(_ app: Application, featureHub: EdgeFeatureHubConfig) throws {
     }
 
     /// the user's todos, with their titles processed for the user
-    @Sendable func list(_ req: Request, _ user: String) async -> [Todo] {
-        let context = await req.featureHub.user(user).build()
+    @Sendable func list(_ req: Request, _ user: String) async throws -> [Todo] {
+        let context = try await req.featureHub.user(user).build()
         return await store.list(user).map {
             Todo(id: $0.id, title: processTitle($0.title, context), resolved: $0.resolved)
         }
@@ -35,13 +35,13 @@ func routes(_ app: Application, featureHub: EdgeFeatureHubConfig) throws {
     let todos = app.grouped("todo", ":user")
 
     todos.get { req async throws -> [Todo] in
-        await list(req, try req.parameters.require("user"))
+        try await list(req, try req.parameters.require("user"))
     }
 
     todos.post { req async throws -> [Todo] in
         let user = try req.parameters.require("user")
         await store.add(try req.content.decode(Todo.self), for: user)
-        return await list(req, user)
+        return try await list(req, user)
     }
 
     todos.delete { req async throws -> HTTPStatus in
@@ -54,12 +54,12 @@ func routes(_ app: Application, featureHub: EdgeFeatureHubConfig) throws {
         guard await store.resolve(try req.parameters.require("id"), for: user) else {
             throw Abort(.notFound)
         }
-        return await list(req, user)
+        return try await list(req, user)
     }
 
     todos.delete(":id") { req async throws -> [Todo] in
         let user = try req.parameters.require("user")
         await store.remove(try req.parameters.require("id"), for: user)
-        return await list(req, user)
+        return try await list(req, user)
     }
 }

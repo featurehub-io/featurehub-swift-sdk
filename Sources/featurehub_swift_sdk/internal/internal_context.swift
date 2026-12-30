@@ -26,7 +26,7 @@ internal class ClientEvalFeatureContext: BaseClientContext, InternalContext {
   }
 
   @discardableResult
-  override func build() async -> ClientContext {
+  override func build() async throws -> ClientContext {
     self
   }
 
@@ -40,9 +40,10 @@ internal class ClientEvalFeatureContext: BaseClientContext, InternalContext {
   }
 }
 
-/// The features are asked for with a context, and only ever for one user
-internal struct AnotherUserError: Error, LocalizedError {
-  var errorDescription: String? {
+/// The context is for another user. With a server evaluated key a config is only ever for one, so close it and create a
+/// new one for the other user.
+public struct AnotherUserError: Error, LocalizedError, Equatable {
+  public var errorDescription: String? {
     "This is for one user only, as the features are evaluated for the context that is sent, and the context is now "
       + "another user's (signing in and signing out count). Close this one and create a new one for the other user. "
       + "Set the user key before the context is first built, or the provider is given."
@@ -96,23 +97,15 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
   }
 
   @discardableResult
-  override func build() async -> ClientContext {
-    await build(connecting: false)
+  override func build() async throws -> ClientContext {
+    try await build(connecting: false)
   }
 
   /// - Parameter connecting: this is only to connect, which `start()` does in the background. The application may not
   ///   have said who the user is by then, so not knowing doesn't make them anonymous.
-  internal func build(connecting: Bool) async -> ClientContext {
-    let queued: Task<Void, Never>?
-    do {
-      queued = try queueContextChange(connecting: connecting)
-    } catch {
-      logger.error("the context hasn't been changed. \(error.localizedDescription)")
-      return self
-    }
-
+  internal func build(connecting: Bool) async throws -> ClientContext {
     // wait for this context to reach the edge, even if an earlier build queued it
-    if let change = queued {
+    if let change = try queueContextChange(connecting: connecting) {
       let finished = OneShot()
       Task {
         var waitingFor: Task<Void, Never>? = change

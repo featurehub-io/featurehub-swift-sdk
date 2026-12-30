@@ -148,9 +148,9 @@ final class StreamingTests: XCTestCase {
       exchange.event("features", "[\(feature("who", "\"\(request.headers["x-featurehub"] ?? "")\""))]", id: "1")
     }
     let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"]).streaming()
-    let ctx = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+    let ctx = try await config.newContext().user("ling").attribute("plan", "always-wonder").build()
     XCTAssertEqual(ctx.string("who"), "plan=always-wonder,userkey=ling")
-    await ctx.user("ling").attribute("plan", "keep-silent").build()
+    try await ctx.user("ling").attribute("plan", "keep-silent").build()
     XCTAssertEqual(ctx.string("who"), "plan=keep-silent,userkey=ling")
     XCTAssertEqual(ctx.readiness, .ready)
     XCTAssertEqual(server.requests.map { $0.headers["last-event-id"] }, [nil, nil])
@@ -194,11 +194,11 @@ final class StreamingTests: XCTestCase {
         }
       }
       let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"]).streaming(reconnectPolicy: ReconnectPolicy(networkErrorDelay: 0.1))
-      let context = await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+      let context = try await config.newContext().user("ling").attribute("plan", "always-wonder").build()
       _ = context.attribute("plan", "keep-silent")
-      let changing = Task { await context.build() }
+      let changing = Task { try await context.build() }
       await waitUntil { server.requests.count == 3 && context.readiness == .ready }
-      _ = await changing.value
+      _ = try await changing.value
       XCTAssertEqual(server.requests.map { $0.headers["last-event-id"] }, [nil, nil, nil], name)
       XCTAssertEqual(context.number("orm"), 1, name)
       config.close()
@@ -251,7 +251,7 @@ final class StreamingTests: XCTestCase {
     let edge = StreamingEdge(repo, host: server.url, apiKey: "default/uni/ling", options: HTTPOptions(), policy: ReconnectPolicy(), contextTimeout: 0.5)
     let context = ServerEvalFeatureContext(repo, edge)
     let began = Date()
-    await context.user("ling").build()
+    try await context.user("ling").build()
     XCTAssertEqual(Date().timeIntervalSince(began), 0.5, accuracy: 0.3)
     XCTAssertEqual(context.readiness, .notReady)
 

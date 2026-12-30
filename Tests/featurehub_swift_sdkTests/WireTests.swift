@@ -16,7 +16,7 @@ final class WireTests: XCTestCase {
         exchange.respond(200, "[\(all.joined(separator: ","))]")
       }
       let config = try EdgeFeatureHubConfig(server.url, keys.map { $0 + suffix }).passivePolling(60)
-      let context = await config.newContext().user("lingling").build()
+      let context = try await config.newContext().user("lingling").build()
       let ready = await config.waitForReadiness(timeoutInSeconds: 5)
       XCTAssertEqual(ready, .ready)
 
@@ -97,10 +97,10 @@ final class WireTests: XCTestCase {
         wrong.append("\(name): \(sent.sorted()) rather than \(right)")
       }
     }
-    func use(_ config: EdgeFeatureHubConfig, _ attributes: [String: [String]]) async {
+    func use(_ config: EdgeFeatureHubConfig, _ attributes: [String: [String]]) async throws {
       let context = config.newContext()
       attributes.forEach { context.attributes($0.key, $0.value) }
-      await context.build()
+      try await context.build()
       let ready = await config.waitForReadiness(timeoutInSeconds: 5)
       XCTAssertEqual(ready, .ready, config.baseUrl)
       config.close()
@@ -119,11 +119,11 @@ final class WireTests: XCTestCase {
       }
       let host = entry.host.dropFirst(edge.count)
       try await check("poll, \(entry.name)", entry.poll, edge, header: entry.x_featurehub) {
-        await use(try EdgeFeatureHubConfig($0 + host, entry.api_keys).passivePolling(60), entry.context)
+        try await use(try EdgeFeatureHubConfig($0 + host, entry.api_keys).passivePolling(60), entry.context)
       }
       if let stream = entry.stream {
         try await check("stream, \(entry.name)", stream, edge, header: entry.x_featurehub) {
-          await use(try EdgeFeatureHubConfig($0 + host, entry.api_keys).streaming(), entry.context)
+          try await use(try EdgeFeatureHubConfig($0 + host, entry.api_keys).streaming(), entry.context)
         }
       }
       if let update = entry.update, let key = entry.feature_key {
@@ -136,7 +136,7 @@ final class WireTests: XCTestCase {
     let site = "https://my.app"
     for entry in urls.snapshot {
       try await check("snapshot, \(entry.name)", entry.request, site) {
-        await use(try EdgeFeatureHubConfig(featuresUrl: $0 + entry.url.dropFirst(site.count)), entry.context)
+        try await use(try EdgeFeatureHubConfig(featuresUrl: $0 + entry.url.dropFirst(site.count)), entry.context)
       }
     }
     XCTAssert(wrong.isEmpty, "\(wrong.count) wrong:\n\(wrong.joined(separator: "\n"))")
@@ -242,5 +242,26 @@ final class WireTests: XCTestCase {
     let headers = try XCTUnwrap(server.requests.first).headers
     XCTAssertEqual(["x-featurehub", "if-none-match", "last-event-id", "x-shop"].map { headers[$0] }, [nil, nil, nil, "omu"])
     XCTAssertEqual(configuration.httpAdditionalHeaders?.count, 4) // it is the application's
+  }
+
+  /// some libraries decode a path's escapes, or write them in uppercase, and caches would see another address
+  func testAPathsEscapesAreSentAsTheyWereGiven() async throws {
+    let server = try TestServer { request, _, exchange in
+      if request.headers["accept"] == "text/event-stream" {
+        exchange.stream()
+        exchange.event("features", "[]")
+      } else {
+        exchange.respond(200, "[]")
+      }
+    }
+    let host = server.url + "/a%7eb%7E%2d"
+    for streaming in [false, true] {
+      let config = try EdgeFeatureHubConfig(host, ["uni/ling"])
+      if streaming { try config.streaming() }
+      try await config.newContext().user("ling").build()
+      config.close()
+    }
+    _ = await FeatureUpdater(host, "uni/ling").setLock("orm", true)
+    XCTAssertEqual(server.requests.map { $0.target.hasPrefix("/a%7eb%7E%2d/features") }, [true, true, true], "\(server.requests.map { $0.target })")
   }
 }

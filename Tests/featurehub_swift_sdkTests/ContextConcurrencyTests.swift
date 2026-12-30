@@ -39,7 +39,7 @@ final class ContextConcurrencyTests: QuickSpec {
         let edge = RecordingEdge()
         let ctx = ServerEvalFeatureContext(Repository(), edge)
         // or the first build could be of an anonymous user
-        await ctx.user("ling").build()
+        try! await ctx.user("ling").build()
 
         await withTaskGroup(of: Void.self) { group in
           for worker in 0..<8 {
@@ -51,7 +51,12 @@ final class ContextConcurrencyTests: QuickSpec {
                     ctx.clear()
                   }
                 } else { // pretend to be the builds started by the application and start()
-                  await ctx.build()
+                  do {
+                    try await ctx.build()
+                  } catch {
+                    // it was between clear() and user(), when the context is nobody's
+                    if !(error is AnotherUserError) { fail("\(error)") }
+                  }
                 }
               }
             }
@@ -59,7 +64,7 @@ final class ContextConcurrencyTests: QuickSpec {
         }
 
         ctx.clear().user("ling").attribute("plan", "final")
-        await ctx.build()
+        try! await ctx.build()
 
         expect(edge.headers.last).to(equal("plan=final,userkey=ling"))
       }

@@ -48,10 +48,10 @@ final class ContextChangeTests: QuickSpec {
         let ctx = ServerEvalFeatureContext(Repository(), slowEdge)
         ctx.user("ling").attribute("plan", "a")
 
-        let first = Task { await ctx.build() } // like the build start() kicks off
+        let first = Task { try! await ctx.build() } // like the build start() kicks off
         await eventually { slowEdge.started == 1 }
 
-        await ctx.build()
+        try! await ctx.build()
         expect(slowEdge.started) == 1
         expect(slowEdge.finished) == 1
 
@@ -71,7 +71,7 @@ final class ContextChangeTests: QuickSpec {
 
         requestor.hold = false
         ctx.user("ling").attribute("plan", "b")
-        await ctx.build()
+        try! await ctx.build()
         expect(repo.readiness) == .ready
         expect(repo.feature("for-b").exists) == true
 
@@ -152,11 +152,11 @@ final class ContextChangeTests: QuickSpec {
         }
 
         ctx.user("ling").attribute("plan", "a")
-        await ctx.build()
+        try! await ctx.build()
         expect(ctx.feature("x").enabled) == true
 
         ctx.user("ling").attribute("plan", "b")
-        await ctx.build()
+        try! await ctx.build()
         expect(ctx.feature("x").exists) == false
         expect(ctx.feature("x").enabled) == false
         expect(ctx.feature("y").enabled) == true
