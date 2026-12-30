@@ -234,6 +234,39 @@ final class PollingTests: XCTestCase {
     }
   }
 
+  /// a read as a request ends must not find it neither under way nor just made
+  func testReadingAsARequestEndsMakesNoOther() async throws {
+    for interval in [0, 60] {
+      for _ in 0..<5 {
+        let server = try TestServer { _, _, exchange in self.answer(exchange, streaming: false) }
+        let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"]).passivePolling(interval)
+        let context = config.newContext().user("ling").attribute("plan", "always-wonder")
+        let edge = config.getEdge()
+        try await context.build()
+        XCTAssertEqual(server.requests.count, 1, "\(interval)")
+
+        // without a pause, from before the request until after it
+        let reads = (0..<3).map { _ in
+          Task.detached {
+            while !Task.isCancelled {
+              _ = context.string("orm")
+              await edge.poll()
+            }
+          }
+        }
+        await pause(0.02)
+        try await context.attribute("plan", "keep-silent").build()
+        await pause(0.05)
+        reads.forEach { $0.cancel() }
+        for read in reads { await read.value }
+        await pause(0.05)
+        XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] },
+                       ["plan=always-wonder,userkey=ling", "plan=keep-silent,userkey=ling"], "\(interval)")
+        config.close()
+      }
+    }
+  }
+
   /// the first poll must not take the new context's header, as the context's own request is on its way
   func testConnectingWhileTheContextChangesAsksOnceForEachContext() async throws {
     for (mode, start) in modes where mode != "streaming" {
@@ -605,7 +638,9 @@ final class PollingTests: XCTestCase {
     XCTAssertEqual(repo.feature("orm").string, "x")
     XCTAssertTrue(repo.environmentStale)
     XCTAssertFalse(repo.connectionFailed)
-    await waitUntil { seen.values == ["notReady", "ready", "stalled", "environmentStale"] }
+    await waitUntil { seen.values.last == "environmentStale" }
+    // it was only ready for a moment, so whether that was still so when the listener was told varies
+    XCTAssertEqual(seen.values.filter { $0 != "ready" }, ["notReady", "stalled", "environmentStale"])
   }
 
   func testTheServersIntervalReplacesOurs() async throws {
@@ -703,7 +738,9 @@ final class PollingTests: XCTestCase {
     let config = try EdgeFeatureHubConfig(server.url, ["uni/ling"])
     let seen = Recorder<Readiness>()
     config.repository.addReadinessListener(seen.add)
+    await waitUntil { seen.values == [.notReady] }
     let ctx = try await config.newContext().user("ling").attribute("plan", "always-wonder").build()
+    await waitUntil { seen.values == [.notReady, .ready] }
     try await ctx.user("ling").attribute("plan", "keep-silent").build()
 
     XCTAssertEqual(ctx.string("orm"), "x")

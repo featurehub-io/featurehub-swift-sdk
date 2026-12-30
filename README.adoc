@@ -152,7 +152,9 @@ config.repository.addFeaturesChangedListener { keys in }
 config.addConnectionEventListener { event in } // there will be no more updates, and why
 ----
 
-They are called from a queue of the SDK's, not from the main one.
+They are called from a queue of the SDK's, not from the main one. If the readiness changes again before a listener's turn
+comes, it is only told the latest, which can be the same as it was told before. So a listener can be told `stalled` without
+ever being told `ready`. Both mean that there are features to use, so if you are waiting for the first ones, go on for either.
 
 === Overriding features
 

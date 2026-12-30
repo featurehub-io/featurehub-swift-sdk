@@ -27,7 +27,10 @@ public protocol FeatureRepository {
   /// FeatureHub says the environment is stale, and there will be no more updates
   var environmentStale: Bool { get }
 
-  /// told the readiness as it is now, and then each time it changes
+  /// told the readiness as it is now, and then as it changes. If it has changed again before a listener's turn
+  /// comes, that listener is only told the latest, which can be the same as it was told before. So it can be told
+  /// `stalled` without ever being told `ready`: both mean there are features to use, so code that is waiting for the
+  /// first ones should go on for either.
   @discardableResult
   func addReadinessListener(_ listener: @escaping (Readiness) -> Void) -> FeatureHubListener
   /// told once for each event, straight away if it has already happened
