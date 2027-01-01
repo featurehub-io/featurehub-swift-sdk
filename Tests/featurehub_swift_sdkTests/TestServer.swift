@@ -63,7 +63,10 @@ final class TestServer {
 
   init(_ handler: @escaping (Request, Int, Exchange) -> Void) throws {
     self.handler = handler
-    listener = try NWListener(using: .tcp)
+    // only here, as another program can have the same port on this address if ours is for all of them
+    let parameters = NWParameters.tcp
+    parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+    listener = try NWListener(using: parameters)
     let started = DispatchSemaphore(value: 0)
     listener.stateUpdateHandler = { if $0 == .ready { started.signal() } }
     listener.newConnectionHandler = { [weak self] connection in

@@ -40,13 +40,19 @@ internal struct URLParts {
     hostName(base).contains("%") ? nil : URL(string: base + (query.map { "?\($0)" } ?? ""))
   }
 
-  // with its port, but without the user, the password, or an IPv6 address, which can have a % before its zone
+  // with its port, but without the user, the password, or an IPv6 address, which can have a % before its zone.
+  // Apple's systems take http:name, http:/name and even some backslashes for http://name, so it is what comes after
+  // any number of either. With no scheme there have to be two, as otherwise it is only a path.
   private static func hostName(_ base: String) -> Substring.UnicodeScalarView {
     let scalars = base.unicodeScalars[...]
-    guard let slash = scalars.firstIndex(of: "/"), scalars[slash...].dropFirst().first == "/" else {
+    guard let start = scalars.firstIndex(where: { "/\\:".unicodeScalars.contains($0) }) else {
       return scalars.prefix(0)
     }
-    var host = scalars[slash...].dropFirst(2).prefix { $0 != "/" }
+    let rest = scalars[start...].dropFirst()
+    guard scalars[start] == ":" || rest.first == "/" || rest.first == "\\" else {
+      return scalars.prefix(0)
+    }
+    var host = rest.drop { $0 == "/" || $0 == "\\" || $0.value <= 0x20 }.prefix { $0 != "/" }
     if let at = host.lastIndex(of: "@") {
       host = host[host.index(after: at)...]
     }
@@ -187,14 +193,52 @@ internal final class HTTPClient {
 
   // URLSession's own async functions need a later OS than we do
   func send(_ request: URLRequest) async throws -> HTTPReply {
-    try await withCheckedThrowingContinuation { continuation in
-      session.dataTask(with: request) { data, response, error in
-        if let response = response as? HTTPURLResponse, error == nil {
-          continuation.resume(returning: HTTPReply(response: response, body: data ?? Data()))
-        } else {
-          continuation.resume(throwing: error ?? URLError(.badServerResponse))
+    let sending = Sending()
+    return try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        let started = sending.start {
+          session.dataTask(with: request) { data, response, error in
+            if let response = response as? HTTPURLResponse, error == nil {
+              continuation.resume(returning: HTTPReply(response: response, body: data ?? Data()))
+            } else {
+              continuation.resume(throwing: error ?? URLError(.badServerResponse))
+            }
+          }
         }
-      }.resume()
+        if !started {
+          continuation.resume(throwing: CancellationError())
+        }
+      }
+    } onCancel: {
+      sending.cancel()
+    }
+  }
+
+  /// a request that may be cancelled before it is made
+  private final class Sending: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: URLSessionTask?
+    private var cancelled = false
+
+    /// false if it has been cancelled already. Its task isn't even created then, as one that is never resumed
+    /// is never done, and would keep the session.
+    func start(_ create: () -> URLSessionTask) -> Bool {
+      lock.synchronized {
+        if !cancelled {
+          let task = create()
+          self.task = task
+          task.resume()
+        }
+        return !cancelled
+      }
+    }
+
+    func cancel() {
+      let task: URLSessionTask? = lock.synchronized {
+        cancelled = true
+        return self.task
+      }
+      task?.cancel()
     }
   }
 }

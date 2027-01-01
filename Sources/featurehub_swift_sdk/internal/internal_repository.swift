@@ -79,6 +79,8 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
   private let connectionListeners: Listeners<ConnectionEvent>
   private let changeListeners: Listeners<Set<String>>
   private let rawListeners: Listeners<RawFeatureUpdate>
+  // the SDK's own, which have a queue to themselves as an application's listener can hold up the other one
+  private let ownListeners = Listeners<Void>(DispatchQueue(label: "io.featurehub.changes"))
 
   init() {
     events = DispatchQueue(label: "io.featurehub.events")
@@ -159,6 +161,7 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
       _ready = readiness
       _readinessChanges += 1
       readinessListeners.send(readiness, while: untilReadinessChanges())
+      ownListeners.send(())
     }
   }
 
@@ -173,6 +176,11 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
   /// false from when the context changes until its features arrive, and before there are any
   var featuresAreForContext: Bool {
     lock.synchronized { _forContext }
+  }
+
+  /// what we have for the context is only a store's, and the connection could still bring its own
+  var onlyHasStoredFeatures: Bool {
+    lock.synchronized { _forContext && !_hadHubFeatures && !_connectionFailed && !_environmentStale }
   }
 
   func contextChanging() {
@@ -212,6 +220,7 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
         setReadiness(.failed)
       }
       connectionListeners.send(.connectionFailed)
+      ownListeners.send(())
     }
   }
 
@@ -227,6 +236,7 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
         setReadiness(.stalled)
       }
       connectionListeners.send(.environmentStale)
+      ownListeners.send(())
     }
   }
 
@@ -249,6 +259,12 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
 
   func addRawFeatureUpdateListener(_ listener: @escaping (RawFeatureUpdate) -> Void) -> FeatureHubListener {
     rawListeners.add(listener)
+  }
+
+  /// For the SDK itself. Told that the readiness, the connection or the features have changed, but not how, and however
+  /// long an application's listeners take.
+  func addOwnListener(_ listener: @escaping () -> Void) -> FeatureHubListener {
+    ownListeners.add(listener)
   }
 
   // MARK: updates
@@ -279,10 +295,11 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
     lock.synchronized {
       rawListeners.send(.features(valid, source: source))
 
-      let hub = source == FeatureSource.featureHub
+      let hub = !FeatureSource.isStore(source)
       let changed = apply(plan(features: valid, hub: hub))
       if !changed.isEmpty {
         changeListeners.send(changed)
+        ownListeners.send(())
       }
 
       _hadInitialFeatures = true
@@ -307,9 +324,10 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
       if ignoresSingleUpdates {
         return
       }
-      let changed = outOfDate(feature, hub: source == FeatureSource.featureHub) ? [] : apply(plan(feature: feature))
+      let changed = outOfDate(feature, hub: !FeatureSource.isStore(source)) ? [] : apply(plan(feature: feature))
       if !changed.isEmpty {
         changeListeners.send(changed)
+        ownListeners.send(())
       }
     }
   }
@@ -324,6 +342,7 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
         let key = holder.key
         clear(holder)
         changeListeners.send([key])
+        ownListeners.send(())
       }
     }
   }
@@ -368,7 +387,15 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
     guard !hub, _hadHubFeatures, let held = ids[feature.id]?.internalState else {
       return false
     }
-    return held.version == feature.version && (held.key != feature.key || held.type != feature.type)
+    return held.version == feature.version && held.type != feature.type || hasOldKey(feature, hub: hub)
+  }
+
+  // callers must hold the lock
+  private func hasOldKey(_ feature: FeatureState, hub: Bool) -> Bool {
+    guard !hub, _hadHubFeatures, let held = ids[feature.id]?.internalState else {
+      return false
+    }
+    return held.key != feature.key && (held.version ?? 0) >= (feature.version ?? 0)
   }
 
   // several environments can each have a feature with the same key, and if we used them all each would
@@ -400,17 +427,18 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
 
   // callers must hold the lock. These are all of the features there are.
   private func plan(features: [FeatureState], hub: Bool) -> Plan {
-    let all = oneOfEachKey(features, hub: hub)
+    // a copy from before a rename mustn't be chosen over whatever has that key now
+    let renamed = features.filter { hasOldKey($0, hub: hub) }
+    let all = oneOfEachKey(features.filter { !hasOldKey($0, hub: hub) }, hub: hub)
     // FeatureHub's set is how things are now, and the first for a new context has nothing to be compared with
     let trusted = hub || _newContext
 
-    let late = features.filter { outOfDate($0, hub: hub) }
-    let lateIds = Set(late.map { $0.id })
+    let renamedIds = Set(renamed.map { $0.id })
     // a feature that keeps the key it was renamed to does so whatever else the store has there
-    let keptKeys = Set(late.compactMap { feature in ids[feature.id]?.key == feature.key ? nil : ids[feature.id]?.key })
+    let keptKeys = Set(renamedIds.compactMap { ids[$0]?.key })
 
     var updates = all.filter { feature in
-      if lateIds.contains(feature.id) || keptKeys.contains(feature.key) {
+      if outOfDate(feature, hub: hub) || (keptKeys.contains(feature.key) && ids[feature.id]?.key != feature.key) {
         return false
       }
       guard let held = ids[feature.id]?.internalState, !_newContext else {
@@ -422,9 +450,9 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
       updates = withoutTakenKeys(updates)
     }
 
-    let setIds = Set(all.map { $0.id }).union(lateIds)
+    let setIds = Set(all.map { $0.id }).union(features.filter { outOfDate($0, hub: hub) }.map { $0.id })
     // another feature with the same key may be taking its place, or have been refused it
-    let setKeys = Set(all.map { $0.key })
+    let setKeys = Set((all + renamed).map { $0.key })
     let removals = ids.filter { !setIds.contains($0.key) && !setKeys.contains($0.value.key) }.map { $0.value }
     return Plan(updates: updates, removals: removals)
   }

@@ -166,6 +166,28 @@ final class PollingTests: XCTestCase {
     }
   }
 
+  func testANewPlanIsAskedForThoughTheFirstNeverHadFeatures() async throws {
+    for (mode, start) in modes + [("once", { try $0.passivePolling(0) })] {
+      let server = try TestServer { _, count, exchange in
+        count == 0 ? exchange.respond(503) : self.answer(exchange, streaming: mode == "streaming")
+      }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling"])
+      try start(config)
+      let context = config.newContext().user("ling").attribute("plan", "free")
+      let first = Task { try await context.build() }
+      await waitUntil { server.requests.count == 1 }
+      if mode != "streaming" { _ = try await first.value } // which is still trying
+      XCTAssertEqual(context.readiness, .notReady, mode)
+
+      try await context.attribute("plan", "paid").build()
+      XCTAssertEqual(context.string("orm"), "sirilak", mode)
+      XCTAssertEqual(context.readiness, .ready, mode)
+      _ = try await first.value
+      XCTAssertEqual(server.requests.map { $0.headers["x-featurehub"] }, ["plan=free,userkey=ling", "plan=paid,userkey=ling"], mode)
+      config.close()
+    }
+  }
+
   func testStartingFromManyThreadsMakesOneConnection() async throws {
     for (mode, start) in modes {
       for key in ["default/uni/ling", "default/uni/ling*orm"] {
@@ -629,6 +651,7 @@ final class PollingTests: XCTestCase {
     let seen = Recorder<String>()
     repo.addReadinessListener { seen.add("\($0)") }
     repo.addConnectionEventListener { seen.add("\($0)") }
+    await waitUntil { seen.values == ["notReady"] }
     await edge.poll()
     edge.ensureCacheExpired()
     await edge.poll()
@@ -699,6 +722,154 @@ final class PollingTests: XCTestCase {
       XCTAssertEqual(server.requests.count, 1)
       XCTAssertEqual(repo.readiness, .ready)
     }
+  }
+
+  /// nothing else asks again
+  func testStartingAgainAfterTheOnlyRequestFailedAsksAgain() async throws {
+    for start in [{ try $0.passivePolling(0) }, { try $0.activePolling(0) }] as [Start] {
+      let server = try TestServer { _, count, exchange in
+        exchange.respond(count == 0 ? 503 : 200, "[\(environment(feature("orm", "\"sirilak\"")))]")
+      }
+      let config = try EdgeFeatureHubConfig(server.url, ["default/uni/ling*orm"])
+      try start(config)
+      let context = config.start()
+      await waitUntil { config.hasGivenUp }
+      await pause(0.1)
+      XCTAssertNil(context.string("orm"))
+      _ = try await config.newContext().user("fiona").build()
+      await pause(0.1)
+      XCTAssertEqual(server.requests.count, 1) // using it isn't starting it
+
+      _ = config.start()
+      await waitUntil { context.string("orm") == "sirilak" }
+      XCTAssertEqual(context.readiness, .ready)
+      _ = config.start()
+      await pause(0.1)
+      XCTAssertEqual(server.requests.count, 2) // it has its features
+      config.close()
+    }
+  }
+
+  /// the interval has passed, but it is the new plan that is asked for
+  func testAListenerCanChangeThePlanOnceTheIntervalHasPassed() async throws {
+    for kind in ["changes", "feature", "raw"] {
+      let server = try TestServer { request, count, exchange in
+        let paid = request.headers["x-featurehub"]?.contains("paid") == true
+        exchange.respond(200, "[\(environment(feature("orm", paid ? "\"paid\"" : "\"free \(count)\"")))]")
+      }
+      let config = try EdgeFeatureHubConfig(server.url, ["uni/ling"]).passivePolling(60)
+      let context = try await config.newContext().user("ling").attribute("plan", "free").build()
+      let polling = try XCTUnwrap(config.polling)
+      let read = Recorder<String?>()
+      let once = NSLock()
+      let listener = {
+        guard once.try() else { return }
+        polling.ensureCacheExpired()
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+          _ = context.string("orm")
+          _ = try? await context.attribute("plan", "paid").build()
+          read.add(context.string("orm"))
+          done.signal()
+        }
+        XCTAssertEqual(done.wait(timeout: .now() + 3), .success, kind)
+      }
+      switch kind {
+      case "changes": config.repository.addFeaturesChangedListener { _ in listener() }
+      case "raw": config.repository.addRawFeatureUpdateListener { _ in listener() }
+      default: _ = config.repository.feature("orm").addListener { _ in listener() }
+      }
+      polling.ensureCacheExpired()
+      _ = context.string("orm")
+      await waitUntil { !read.values.isEmpty }
+      XCTAssertEqual(read.values, ["paid"], kind)
+      XCTAssertEqual(context.readiness, .ready, kind)
+      await pause(0.1)
+      XCTAssertEqual(context.string("orm"), "paid", kind)
+      let headers = server.requests.map { $0.headers["x-featurehub"] ?? "" }
+      XCTAssertEqual(headers.filter { $0.contains("paid") }.count, 1, "\(kind) \(headers)")
+      config.close()
+    }
+  }
+
+  /// the plan goes from free to paid, and a listener told of that changes it to gold. Paid isn't asked for after gold.
+  func testAListenerCanChangeThePlanAgainAsItChanges() async throws {
+    final class Own: EdgeService {
+      let target: FeatureSourceTarget
+      let told: Recorder<String>
+      init(_ target: FeatureSourceTarget, _ told: Recorder<String>) { (self.target, self.told) = (target, told) }
+      func poll() async {}
+      func close() {}
+      func context_change(_ header: String) async {
+        told.add(header)
+        let receiver = target.receiver(forContext: header)
+        await pause(0.02)
+        receiver.receive(features: [FeatureState(featureId: "orm", key: "orm", version: 1, type: .string, value: AnyCodable(header))], source: "omu")
+      }
+    }
+    let gold = "plan=gold,userkey=ling"
+    for (mode, start) in modes + [("once", { try $0.passivePolling(0) }), ("own", { _ in }), ("snapshot", { _ in })] {
+      for kind in ["readiness", "raw", "connected"] {
+        for round in 0..<3 {
+          let server = try TestServer { request, _, exchange in
+            let plan = request.headers["x-featurehub"] ?? request.target
+            let one = feature("orm", "\"\(plan)\"")
+            if mode == "streaming" {
+              exchange.stream()
+              exchange.event("features", "[\(one)]")
+            } else {
+              exchange.respond(200, mode == "snapshot" ? #"{"features":[\#(one)]}"# : "[\(environment(one))]")
+            }
+          }
+          let told = Recorder<String>()
+          let config = mode == "snapshot" ? try EdgeFeatureHubConfig(featuresUrl: server.url + "/uni") : try EdgeFeatureHubConfig(server.url, ["uni/ling"])
+          try start(config)
+          if mode == "own" { config.featureSource { Own($0, told) } }
+          let context = config.newContext().user("ling").attribute("plan", "free")
+          let changed = Recorder<Bool>()
+          let once = NSLock()
+          let change = {
+            guard once.try() else { return }
+            Task {
+              _ = try? await context.attribute("plan", "gold").build()
+              changed.add(true)
+            }
+            // it is held here until the change is under way, as one that made it itself would be
+            usleep(20_000)
+          }
+          let what = "\(mode) \(kind) \(round)"
+          if kind != "connected" { try await context.build() }
+          context.attribute("plan", "paid")
+          switch kind {
+          case "raw": config.repository.addRawFeatureUpdateListener { _ in change() }
+          case "readiness": config.repository.addReadinessListener { if $0 == .stalled { change() } }
+          default: config.repository.addReadinessListener { _ in change() }
+          }
+          try await context.build()
+          await waitUntil { !changed.values.isEmpty }
+          await waitUntil { context.readiness == .ready && context.string("orm")?.contains("gold") == true }
+          await pause(0.05)
+          XCTAssertEqual(context.string("orm")?.contains("gold"), true, what)
+          XCTAssertEqual(context.readiness, .ready, what)
+          let asked = mode == "own" ? told.values : server.requests.map { $0.headers["x-featurehub"] ?? $0.target }
+          XCTAssertEqual(asked.last?.contains("gold"), true, "\(what) \(asked)")
+          XCTAssertEqual(asked.filter { $0.contains("gold") }.count, 1, "\(what) \(asked)")
+          if mode != "snapshot" { XCTAssertEqual(asked.last, gold, what) }
+          config.close()
+        }
+      }
+    }
+  }
+
+  /// an empty set from FeatureHub is an answer, but a store's isn't
+  func testAnEmptySetIsAnAnswer() async throws {
+    let server = try TestServer { _, _, exchange in exchange.respond(200, "[\(environment())]") }
+    let config = try EdgeFeatureHubConfig(server.url, ["uni/ling"]).passivePolling(0)
+    config.repo.receive(features: [], source: "char-siu-store")
+    let context = try await config.newContext().user("ling").attribute("plan", "free").build()
+    for _ in 0..<3 { try await context.build() }
+    XCTAssertEqual(server.requests.count, 1)
+    config.close()
   }
 
   func testIntervalsAreValidated() throws {
@@ -783,6 +954,64 @@ final class PollingTests: XCTestCase {
     XCTAssertEqual(ctx.string("orm"), "2")
     XCTAssertEqual(ctx.readiness, .ready)
     XCTAssertEqual(server.requests.count, 3)
+  }
+
+  /// a store's features can be used, but aren't what was asked for
+  func testAskingAgainAfterItFailedAsksThoughAStoreHadFeatures() async throws {
+    for ownSource in [false, true] {
+      let server = try TestServer { _, count, exchange in
+        exchange.respond(count == 0 ? 503 : 200, "[\(environment(feature("orm", "\"sirilak\"")))]")
+      }
+      let told = Recorder<String>()
+      let config = try EdgeFeatureHubConfig(server.url, ["uni/ling"]).passivePolling(0)
+      if ownSource { config.featureSource { SecondTime($0, told) } }
+      config.repo.receive(features: [FeatureState(featureId: "orm", key: "orm", version: 1, type: .string, value: "stored")], source: "char-siu-store")
+      let seen = Recorder<Readiness>()
+      let context = config.newContext().user("ling").attribute("plan", "free")
+      try await context.build()
+      XCTAssertEqual(context.string("orm"), "stored")
+      config.repository.addReadinessListener(seen.add)
+      await pause(0.1)
+      func asked() -> Int { ownSource ? told.values.count : server.requests.count }
+      XCTAssertEqual(asked(), 1)
+
+      try await context.build()
+      XCTAssertEqual(asked(), 2)
+      XCTAssertEqual(context.string("orm"), "sirilak")
+      try await context.build()
+      XCTAssertEqual(asked(), 2)
+      await pause(0.05)
+      XCTAssertEqual(seen.values, [.ready]) // the features were for this context all along
+      config.close()
+    }
+  }
+
+  func testAskingAgainOnceStoppedDoesNotAskThoughAStoreHadFeatures() async throws {
+    let told = Recorder<String>()
+    var target: FeatureSourceTarget?
+    let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { target = $0; return SecondTime($0, told) }
+    config.repo.receive(features: [FeatureState(featureId: "orm", key: "orm", version: 1, type: .string, value: "stored")], source: "char-siu-store")
+    let context = try await config.newContext().user("ling").build()
+    target?.receiver.receiveFailure()
+    try await context.build()
+    XCTAssertEqual(told.values, ["userkey=ling"])
+    XCTAssertEqual(context.string("orm"), "stored")
+    config.close()
+  }
+
+  private final class SecondTime: EdgeService {
+    private let target: FeatureSourceTarget
+    private let told: Recorder<String>
+    init(_ target: FeatureSourceTarget, _ told: Recorder<String>) { (self.target, self.told) = (target, told) }
+    func poll() async {}
+    func close() {}
+    func context_change(_ header: String) async {
+      told.add(header)
+      if told.values.count == 2 {
+        let state = FeatureState(featureId: "orm", key: "orm", version: 1, type: .string, value: "sirilak")
+        target.receiver(forContext: header).receive(features: [state], source: FeatureSource.featureHub)
+      }
+    }
   }
 
   // MARK: when there is nobody to ask again

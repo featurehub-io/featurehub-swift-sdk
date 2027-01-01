@@ -87,7 +87,7 @@ final class LogTests: XCTestCase {
     XCTAssertTrue(lines.values.contains { $0.contains("URLError") })
   }
 
-  private func ask(_ host: String, _ mode: String) async throws {
+  private func ask(_ host: String, _ mode: String, until heard: (() -> Bool)? = nil) async throws {
     let config: EdgeFeatureHubConfig
     if mode == "snapshot" {
       config = try EdgeFeatureHubConfig(featuresUrl: host)
@@ -98,7 +98,10 @@ final class LogTests: XCTestCase {
     let context = config.newContext().user("ling").attribute("plan", "omuco")
     let building = Task { try await context.build() }
     // a stream that has sent nothing we can use is still open
-    if mode == "streaming" { await pause(0.05); config.close() }
+    if mode == "streaming" {
+      if let heard = heard { await waitUntil { heard() } } else { await pause(0.05) }
+      config.close()
+    }
     try await building.value
     _ = context.feature(url)
     config.close()
@@ -142,9 +145,10 @@ final class LogTests: XCTestCase {
       }
       for mode in ["polling", "streaming"] {
         let before = lines.values.count
-        try await ask(host, mode)
         // that it failed is said, without saying where
-        XCTAssertTrue(lines.values.dropFirst(before).contains { $0.contains("valid URL") || $0.contains("URLError") }, "\(mode) \(host)")
+        let failed = { self.lines.values.dropFirst(before).contains { $0.contains("valid URL") || $0.contains("URLError") } }
+        try await ask(host, mode, until: failed)
+        XCTAssertTrue(failed(), "\(mode) \(host)")
         check("\(mode) \(host)")
       }
     }
@@ -173,6 +177,28 @@ final class LogTests: XCTestCase {
     _ = config.start()
     await waitUntil { lines.values.contains { $0.contains("the context hasn't been changed") } }
     check("refused")
+    config.close()
+  }
+
+  func testAnApplicationsOwnErrorsAreNotRepeated() async throws {
+    // a " in a URL's query doesn't end it, and an error can have more after it
+    struct Failed: Error, CustomStringConvertible, LocalizedError {
+      let description = #"couldn't send to http://ling:kwongpastry@omu.example.com/?shop="omu"&token=keepsilent"#
+      var errorDescription: String? { description }
+    }
+    struct Plugin: UsagePlugin {
+      func send(_ event: UsageEvent) throws { throw Failed() }
+    }
+    final class Store: FeatureStore {
+      func attach(_ target: FeatureStoreTarget) throws { throw Failed() }
+      func close() {}
+    }
+    let config = try EdgeFeatureHubConfig("http://localhost", ["default/uni/ling*orm"]).featureStore(Store()).usagePlugin(Plugin())
+    config.recordUsage("fwend", attributes: EvaluationAttributes(), params: [:])
+    // what failed is said, and the kind of error it was
+    XCTAssertEqual(lines.values.filter { $0.contains("Failed") }.count, 2, "\(lines.values)")
+    XCTAssertTrue(lines.values.contains { $0.contains("fwend") })
+    check("an application's errors")
     config.close()
   }
 }

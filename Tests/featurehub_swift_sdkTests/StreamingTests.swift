@@ -55,6 +55,7 @@ final class StreamingTests: XCTestCase {
     let (repo, edge) = edge(server, maximumAttempts: 2)
     let seen = Recorder<Readiness>()
     repo.addReadinessListener(seen.add)
+    await waitUntil { seen.values == [.notReady] }
     await edge.poll()
     await waitUntil(8) { server.requests.count == 5 }
     edge.close()
