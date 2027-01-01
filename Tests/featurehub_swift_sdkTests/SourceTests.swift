@@ -456,10 +456,13 @@ final class SourceTests: XCTestCase {
     var target: FeatureSourceTarget?
     let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { [source = Calls()] in target = $0; return source }
     let (blocked, release) = (OneShot(), DispatchSemaphore(value: 0))
-    defer { release.signal() }
-    config.repository.addReadinessListener { _ in
+    let listener = config.repository.addReadinessListener { _ in
       blocked.fire()
       release.wait()
+    }
+    defer {
+      listener.cancel() // or its next turn would wait for good
+      release.signal()
     }
     _ = config.newContext()
     await blocked.wait(5)

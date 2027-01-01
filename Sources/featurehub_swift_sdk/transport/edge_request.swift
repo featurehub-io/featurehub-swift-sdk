@@ -196,14 +196,16 @@ internal final class HTTPClient {
     let sending = Sending()
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { continuation in
-        let task = session.dataTask(with: request) { data, response, error in
-          if let response = response as? HTTPURLResponse, error == nil {
-            continuation.resume(returning: HTTPReply(response: response, body: data ?? Data()))
-          } else {
-            continuation.resume(throwing: error ?? URLError(.badServerResponse))
+        let started = sending.start {
+          session.dataTask(with: request) { data, response, error in
+            if let response = response as? HTTPURLResponse, error == nil {
+              continuation.resume(returning: HTTPReply(response: response, body: data ?? Data()))
+            } else {
+              continuation.resume(throwing: error ?? URLError(.badServerResponse))
+            }
           }
         }
-        if !sending.start(task) {
+        if !started {
           continuation.resume(throwing: CancellationError())
         }
       }
@@ -218,10 +220,12 @@ internal final class HTTPClient {
     private var task: URLSessionTask?
     private var cancelled = false
 
-    /// false if it has been cancelled already, so it isn't made and won't say that it has ended
-    func start(_ task: URLSessionTask) -> Bool {
+    /// false if it has been cancelled already. Its task isn't even created then, as one that is never resumed
+    /// is never done, and would keep the session.
+    func start(_ create: () -> URLSessionTask) -> Bool {
       lock.synchronized {
         if !cancelled {
+          let task = create()
           self.task = task
           task.resume()
         }

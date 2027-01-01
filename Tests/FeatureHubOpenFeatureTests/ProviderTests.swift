@@ -507,10 +507,13 @@ final class ProviderTests: XCTestCase {
       DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { source.send(made("who", header)) }
     })
     let (blocked, release) = (OneShot(), DispatchSemaphore(value: 0))
-    defer { release.signal() }
-    config.repository.addReadinessListener { _ in
+    let listener = config.repository.addReadinessListener { _ in
       blocked.fire()
       release.wait()
+    }
+    defer {
+      listener.cancel() // or its next turn would wait for good
+      release.signal()
     }
     await blocked.wait(5)
     let began = Date()
@@ -528,10 +531,13 @@ final class ProviderTests: XCTestCase {
     for (key, features) in [("omu/ling", false), ("omu/ling", true), ("omu/ling*orm", false), ("omu/ling*orm", true)] {
       let (provider, config, source, events) = try setUp(key, wait: 3)
       let (blocked, release) = (OneShot(), DispatchSemaphore(value: 0))
-      defer { release.signal() }
-      config.repository.addReadinessListener { _ in
+      let listener = config.repository.addReadinessListener { _ in
         blocked.fire()
         release.wait()
+      }
+      defer {
+        listener.cancel() // or its next turn would wait for good
+        release.signal()
       }
       await blocked.wait(5)
       let starting = provider.initialize(initialContext: on("free"))
