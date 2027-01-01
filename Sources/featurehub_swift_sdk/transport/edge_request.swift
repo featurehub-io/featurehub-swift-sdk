@@ -34,8 +34,26 @@ internal struct URLParts {
     }
   }
 
+  /// nil if it isn't valid, which includes a host name with a % in it. That is most likely a mistyped password, and
+  /// some systems would decode it and ask a DNS server for it.
   static func url(_ base: String, _ query: String?) -> URL? {
-    URL(string: base + (query.map { "?\($0)" } ?? ""))
+    hostName(base).contains("%") ? nil : URL(string: base + (query.map { "?\($0)" } ?? ""))
+  }
+
+  // with its port, but without the user, the password, or an IPv6 address, which can have a % before its zone
+  private static func hostName(_ base: String) -> Substring.UnicodeScalarView {
+    let scalars = base.unicodeScalars[...]
+    guard let slash = scalars.firstIndex(of: "/"), scalars[slash...].dropFirst().first == "/" else {
+      return scalars.prefix(0)
+    }
+    var host = scalars[slash...].dropFirst(2).prefix { $0 != "/" }
+    if let at = host.lastIndex(of: "@") {
+      host = host[host.index(after: at)...]
+    }
+    if host.first == "[", let end = host.firstIndex(of: "]") {
+      host = host[end...]
+    }
+    return host
   }
 
   private static let valid =

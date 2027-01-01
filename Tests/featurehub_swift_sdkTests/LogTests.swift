@@ -34,7 +34,7 @@ final class LogTests: XCTestCase {
 
   private func check(_ what: String, file: StaticString = #filePath, line: UInt = #line) {
     XCTAssertFalse(lines.values.isEmpty, what, file: file, line: line)
-    for logged in lines.values where secrets.contains(where: { logged.contains($0) }) {
+    for logged in lines.values where secrets.contains(where: { logged.lowercased().contains($0) }) {
       XCTFail("\(what): \(logged)", file: file, line: line)
     }
   }
@@ -109,7 +109,9 @@ final class LogTests: XCTestCase {
     // the path, and slashes that are missing
     let hosts = ["http://ling:kwongpastry@[omu", "omu.example.com", "ling:kwongpastry@omu.example.com", "http://ling:kwongpastry/uni",
                  "ling:kwongpastry/uni", "ling:kwongpastry",
-                 "http:/ling:kwongpastry@omu.example.com", "http:ling:kwongpastry@omu.example.com"].map { $0 + "?token=keepsilent" }
+                 "http:/ling:kwongpastry@omu.example.com", "http:ling:kwongpastry@omu.example.com", "kwongpastry%40omu.example.com",
+                 "kwongpastry%2Funi", "kwongpastry%C3%A9",
+                 "http://kwongpastry%40omu.example.com/", "http://kwongpastry%2Funi/", "http://kwongpastry%C3%A9/", "http://kwongpastry%25/"].map { $0 + "?token=keepsilent" }
     // these are URLs, of a server called ling or kwongpastry
     let urls = ["http://ling:1/kwongpastry@omu.example.com?token=keepsilent", "http://ling:1/kwongpastry%40omu.example.com?token=keepsilent",
                 "http://ling:1/kwongpastry?keepsilent@omu.example.com", "http://ling:1/kwongpastry#keepsilent@omu.example.com",
@@ -136,7 +138,7 @@ final class LogTests: XCTestCase {
       XCTAssertFalse(result.success, host)
       write(result)
       for text in said {
-        XCTAssertFalse(secrets.contains { text.contains($0) }, text)
+        XCTAssertFalse(secrets.contains { text.lowercased().contains($0) }, text)
       }
       for mode in ["polling", "streaming"] {
         let before = lines.values.count
@@ -162,7 +164,7 @@ final class LogTests: XCTestCase {
       XCTFail("it wasn't refused")
     } catch {
       for text in ["\(error)", error.localizedDescription, String(reflecting: error)] {
-        XCTAssertFalse(secrets.contains { text.contains($0) }, text)
+        XCTAssertFalse(secrets.contains { text.lowercased().contains($0) }, text)
       }
       XCTAssertTrue(error.localizedDescription.contains("create a new one for the other user"))
     }

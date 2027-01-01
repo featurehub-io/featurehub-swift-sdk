@@ -264,4 +264,24 @@ final class WireTests: XCTestCase {
     _ = await FeatureUpdater(host, "uni/ling").setLock("orm", true)
     XCTAssertEqual(server.requests.map { $0.target.hasPrefix("/a%7eb%7E%2d/features") }, [true, true, true], "\(server.requests.map { $0.target })")
   }
+
+  /// it is most likely a password, and Apple's systems decode some of them and ask a DNS server for the name
+  func testAHostNameWithAnEscapeIsRefused() {
+    func urls(_ host: String) -> [URL?] {
+      let requests = EdgeRequests(host)
+      return [requests.poll(apiKeys: ["uni/ling"], contextSha: "0"), requests.stream(apiKey: "uni/ling", contextSha: "0"),
+              requests.update(apiKey: "uni/ling", featureKey: "orm"), SnapshotRequestor.url(host, attributes: [:]),
+              SnapshotRequestor.url(host, attributes: ["userkey": ["ling"]])]
+    }
+    for host in ["http://kwongpastry%40omu.example.com", "https://kwong%25pastry", "http://kwong%C3%A9:8085/uni", "http://kwongpastry%2Funi?shop=omu",
+                 "HTTP://ling:fwend@kwong%21pastry/", "http://ling:fwend@orm@kwong%3Apastry", "//kwong%25pastry", "http://[::1]%25pastry"] {
+      XCTAssertEqual(urls(host), [nil, nil, nil, nil, nil], host)
+    }
+    // anywhere else can have one
+    for host in ["http://omu.example.com/kwong%20pastry", "http://li%40ng:kwong%25pastry@omu.example.com:8085", "http://ling:fwend@kwong%25pastry@omu.example.com",
+                 "http://omu.example.com?shop=omu%26co",
+                 "http://omu.example.com?shop=http://omu%26co", "http://omu.example.com/a//kwong%25pastry", "http://[fe80::1%25en0]:8085/uni"] {
+      XCTAssertFalse(urls(host).contains(nil), host)
+    }
+  }
 }

@@ -289,6 +289,31 @@ final class SourceTests: XCTestCase {
     func close() { made.add("close") }
   }
 
+  /// an application may give each of its user's configs the same source, one after another
+  func testASourceCanBeUsedAgainAfterItsConfigIsClosed() async throws {
+    let source = Calls()
+    func start(_ plan: String, version: Int64) async throws -> (EdgeFeatureHubConfig, ClientContext) {
+      var target: FeatureSourceTarget?
+      let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { target = $0; return source }
+      let context = try await config.newContext().user("ling").attribute("plan", plan).build()
+      let state = FeatureState(featureId: "1", key: "plan", version: version, type: .string, value: AnyCodable(plan))
+      try XCTUnwrap(target).receiver(forContext: "plan=\(plan),userkey=ling").receive(features: [state], source: FeatureSource.featureHub)
+      XCTAssertEqual(context.string("plan"), plan)
+      XCTAssertEqual(context.readiness, .ready)
+      return (config, context)
+    }
+    let (first, old) = try await start("free", version: 7)
+    first.close()
+    let before = source.made.values.count
+
+    // the versions of a new plan's features can be lower
+    let (second, context) = try await start("paid", version: 1)
+    XCTAssertTrue(source.made.values.dropFirst(before).contains("context"))
+    XCTAssertEqual(old.string("plan"), "free")
+    XCTAssertEqual(context.string("plan"), "paid")
+    second.close()
+  }
+
   /// a source that is closed before its turn isn't asked for anything
   func testAClosedSourceIsNotToldOfAContext() async throws {
     var late = 0

@@ -44,7 +44,8 @@ public final class FeatureHubListener {
 }
 
 /// The listeners for one kind of event. They are application code, so are called from a queue of their
-/// own, in the order the events happened, and never while the repository is locked.
+/// own, in the order the events happened, and never while the repository is locked. Each is only told an event that is
+/// still true when its turn comes, as time has passed, and a listener before it may have changed things.
 internal final class Listeners<Event> {
   private let lock = NSLock()
   private let queue: DispatchQueue
@@ -56,14 +57,16 @@ internal final class Listeners<Event> {
   }
 
   /// `current` are events which have already happened that this listener should be told about
-  func add(_ listener: @escaping (Event) -> Void, current: [Event] = []) -> FeatureHubListener {
+  func add(_ listener: @escaping (Event) -> Void, current: [Event] = [], while stillTrue: @escaping () -> Bool = { true }) -> FeatureHubListener {
     let id: Int = lock.synchronized {
       nextId += 1
       listeners.append((nextId, listener))
       return nextId
     }
     if !current.isEmpty {
-      queue.async { current.forEach(listener) }
+      queue.async {
+        for event in current where stillTrue() { listener(event) }
+      }
     }
 
     return FeatureHubListener { [weak self] in
@@ -74,11 +77,13 @@ internal final class Listeners<Event> {
     }
   }
 
-  func send(_ event: Event) {
+  func send(_ event: Event, while stillTrue: @escaping () -> Bool = { true }) {
     // those who are listening now, one added later is told what has happened when it is added
     let calls = lock.synchronized { listeners.map { $0.call } }
     if !calls.isEmpty {
-      queue.async { calls.forEach { $0(event) } }
+      queue.async {
+        for call in calls where stillTrue() { call(event) }
+      }
     }
   }
 }

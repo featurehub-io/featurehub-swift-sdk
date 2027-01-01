@@ -60,6 +60,7 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
   // these are the actual features, so only ever holders which have one
   private var ids: [UUID: FeatureStateHolder] = [:]
   private var _ready: Readiness = Readiness.notReady;
+  private var _readinessChanges = 0
   private var interceptors: [ValueInterceptor] = []
   private var _hadInitialFeatures: Bool = false
   private var _connectionFailed = false
@@ -156,7 +157,16 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
   private func setReadiness(_ readiness: Readiness) {
     if _ready != readiness {
       _ready = readiness
-      readinessListeners.send(readiness)
+      _readinessChanges += 1
+      readinessListeners.send(readiness, while: untilReadinessChanges())
+    }
+  }
+
+  // callers must hold the lock. If it has changed again, there is a later event which says how it is now
+  private func untilReadinessChanges() -> () -> Bool {
+    let changes = _readinessChanges
+    return { [weak self] in
+      self.map { repo in repo.lock.synchronized { repo._readinessChanges == changes } } ?? true
     }
   }
 
@@ -223,7 +233,7 @@ internal class Repository: InternalFeatureRepository, FeatureReceiver {
   // MARK: listeners
 
   func addReadinessListener(_ listener: @escaping (Readiness) -> Void) -> FeatureHubListener {
-    lock.synchronized { readinessListeners.add(listener, current: [_ready]) }
+    lock.synchronized { readinessListeners.add(listener, current: [_ready], while: untilReadinessChanges()) }
   }
 
   func addConnectionEventListener(_ listener: @escaping (ConnectionEvent) -> Void) -> FeatureHubListener {

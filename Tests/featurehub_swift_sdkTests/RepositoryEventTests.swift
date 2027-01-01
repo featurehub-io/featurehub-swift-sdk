@@ -25,7 +25,8 @@ final class RepositoryEventTests: XCTestCase {
     let listener = repo.feature("pastry").addListener { pastry.add($0.string) }
 
     repo.notify(status: .bye)
-    // listeners are told later, and read the value as it is then, so each has to have been before the next change
+    // listeners are told later, and only of what is still so, so each has to have been before the next change
+    await waitUntil { seen.values.count == 1 }
     repo.updateFeatures([state("pastry", "mango")])
     await waitUntil { pastry.values.count == 1 }
     repo.updateFeatures([state("pastry", "mango")])
@@ -34,6 +35,7 @@ final class RepositoryEventTests: XCTestCase {
     repo.updateFeatures([state("pastry", "mango", version: 1)]) // older
     repo.notify(status: .bye)
     repo.contextChanging()
+    await waitUntil { seen.values.count == 3 }
     repo.updateFeatures([])
 
     await waitUntil { seen.values.count == 4 && changed.values.count == 3 && pastry.values.count == 3 }
@@ -47,12 +49,35 @@ final class RepositoryEventTests: XCTestCase {
     XCTAssertEqual(pastry.values.count, 3)
   }
 
+  func testAListenerIsOnlyToldWhatIsStillTrue() async {
+    let repo = Repository()
+    repo.updateFeatures([state("pastry", "mango")])
+    let seen = Recorder<Readiness>()
+    // the user's plan changes as soon as the first listener hears that there are features
+    let first = repo.addReadinessListener { if $0 == .ready { repo.contextChanging() } }
+    repo.addReadinessListener(seen.add)
+    await waitUntil { !seen.values.isEmpty }
+    await pause(0.05)
+    XCTAssertEqual(seen.values, [.stalled])
+
+    // and again when they are told together. It was ready in between, which is over.
+    repo.updateFeatures([state("pastry", "durian")])
+    await waitUntil { seen.values.count == 2 }
+    await pause(0.05)
+    XCTAssertEqual(seen.values, [.stalled, .stalled])
+    first.cancel()
+    repo.updateFeatures([state("pastry", "mango")])
+    await waitUntil { seen.values.count == 3 }
+    XCTAssertEqual(seen.values, [.stalled, .stalled, .ready])
+  }
+
   func testConnectionEventsAreToldOnceAndToLateListeners() async {
     let repo = Repository()
     let seen = Recorder<String>()
     repo.updateFeatures([])
     repo.addReadinessListener { seen.add("\($0)") }
     repo.addConnectionEventListener { seen.add("\($0) while \(repo.readiness)") }
+    await waitUntil { seen.values == ["ready"] }
     repo.markEnvironmentStale()
     repo.markEnvironmentStale()
     repo.notify(status: .failure)
@@ -163,6 +188,24 @@ final class RepositoryEventTests: XCTestCase {
     repo.updateFeatures(locked)
     repo.updateFeature(state("orm", "x"))
     await waitUntil { changed.values == [["orm"], ["orm"]] && locks.values == [true, false] }
+  }
+
+  func testFeatureHubsCopyIsUsedUnlessAStoresIsNewer() {
+    func made(_ version: Int64, type: FeatureValueType = .string, locked: Bool = false, strategy: AnyCodable? = nil) -> FeatureState {
+      FeatureState(featureId: "1", key: "orm", l: locked, version: version, type: type, value: "chago",
+        strategies: strategy.map { [FeatureRolloutStrategy(id: "isaan", value: $0)] })
+    }
+    let stored = made(3, strategy: "tofu")
+    for hub in [made(3, locked: true, strategy: "tofu"), made(3, type: .json, strategy: "tofu"), made(3, strategy: "juad"), made(3), made(4)] {
+      let repo = Repository()
+      repo.receive(features: [stored], source: "char-siu")
+      repo.updateFeatures([hub])
+      XCTAssertEqual(repo.state("orm"), hub)
+    }
+    let repo = Repository()
+    repo.receive(features: [stored], source: "char-siu")
+    repo.updateFeatures([made(2, locked: true)])
+    XCTAssertEqual(repo.state("orm"), stored)
   }
 
   func testAFeatureMadeAgainReplacesTheOldOne() async {
