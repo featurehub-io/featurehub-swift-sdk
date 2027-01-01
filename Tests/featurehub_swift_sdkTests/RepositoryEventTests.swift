@@ -150,7 +150,7 @@ final class RepositoryEventTests: XCTestCase {
 
   func testAStoresFeatureIsReplacedByFeatureHubs() {
     let repo = Repository()
-    repo.receive(features: [state("orm", "stored"), state("only-stored", "x")], source: "char-siu")
+    repo.receive(features: [state("orm", "stored"), state("only-stored", "x")], source: "char-siu-store")
     XCTAssertEqual(repo.readiness, .ready)
     let held = repo.feature("orm")
     repo.updateFeatures([FeatureState(id: UUID(), key: "orm", version: 1, type: .string, value: "stored")])
@@ -198,12 +198,12 @@ final class RepositoryEventTests: XCTestCase {
     let stored = made(3, strategy: "tofu")
     for hub in [made(3, locked: true, strategy: "tofu"), made(3, type: .json, strategy: "tofu"), made(3, strategy: "juad"), made(3), made(4)] {
       let repo = Repository()
-      repo.receive(features: [stored], source: "char-siu")
+      repo.receive(features: [stored], source: "char-siu-store")
       repo.updateFeatures([hub])
       XCTAssertEqual(repo.state("orm"), hub)
     }
     let repo = Repository()
-    repo.receive(features: [stored], source: "char-siu")
+    repo.receive(features: [stored], source: "char-siu-store")
     repo.updateFeatures([made(2, locked: true)])
     XCTAssertEqual(repo.state("orm"), stored)
   }
@@ -220,7 +220,7 @@ final class RepositoryEventTests: XCTestCase {
     // these could be out of date
     repo.updateFeature(made("2", 1, "late"))
     XCTAssertEqual(repo.feature("ling-orm").string, "old")
-    repo.receive(features: [made("2", 1, "stored")], source: "char-siu")
+    repo.receive(features: [made("2", 1, "stored")], source: "char-siu-store")
     XCTAssertEqual(repo.feature("ling-orm").string, "old")
     repo.updateFeatures([made("1", 6, "older")])
     XCTAssertEqual(repo.feature("ling-orm").string, "old")
@@ -343,7 +343,7 @@ final class RepositoryEventTests: XCTestCase {
     // nor does a store's full set, and the feature is in it so isn't removed
     for whole in [false, true] {
       let late = made("1", "pastry", "mango")
-      whole ? repo.receive(features: [late], source: "omu-co") : repo.updateFeature(late)
+      whole ? repo.receive(features: [late], source: "omu-co-store") : repo.updateFeature(late)
       XCTAssertFalse(repo.feature("pastry").exists, "\(whole)")
       XCTAssertEqual(repo.feature("char-siu").string, "durian", "\(whole)")
     }
@@ -360,7 +360,7 @@ final class RepositoryEventTests: XCTestCase {
   private func results(_ held: [FeatureState], _ set: [FeatureState], source: String, _ keys: [String]) -> Set<[String?]> {
     Set([set, set.reversed()].map { set in
       let repo = Repository()
-      repo.receive(features: held, source: "omu-co")
+      repo.receive(features: held, source: "omu-co-store")
       repo.receive(features: set, source: source)
       return keys.map { repo.feature($0).string }
     })
@@ -369,7 +369,7 @@ final class RepositoryEventTests: XCTestCase {
   func testTheOrderOfASetMakesNoDifference() {
     let held = [made("1", "ling", "a", 3), made("2", "orm", "b", 3)]
     let keys = ["ling", "orm", "chago"]
-    for source in [FeatureSource.featureHub, "omu-co"] {
+    for source in [FeatureSource.featureHub, "omu-co-store"] {
       XCTAssertEqual(results(held, [made("1", "orm", "a", 3), made("2", "ling", "b", 3)], source: source, keys), [["b", "a", nil]], source)
       XCTAssertEqual(results(held, [made("1", "orm", "a", 3), made("2", "chago", "b", 3)], source: source, keys), [[nil, "a", "b"]], source)
       // one made again with a key that another gave up
@@ -379,17 +379,17 @@ final class RepositoryEventTests: XCTestCase {
     // FeatureHub's set says where each is now, but a store's may be from before
     let older = [made("1", "orm", "a2", 2), made("2", "ling", "b2", 2)]
     XCTAssertEqual(results(held, older, source: FeatureSource.featureHub, keys), [["b2", "a2", nil]])
-    XCTAssertEqual(results(held, older, source: "omu-co", keys), [["a", "b", nil]])
+    XCTAssertEqual(results(held, older, source: "omu-co-store", keys), [["a", "b", nil]])
     // the second keeps its key, so the first can only take it if it is newer
-    XCTAssertEqual(results(held, [made("1", "orm", "a2", 3), made("2", "ling", "b2", 2)], source: "omu-co", keys), [[nil, "a2", nil]])
-    XCTAssertEqual(results([held[0], made("2", "orm", "b", 5)], [made("1", "orm", "a2", 4), made("2", "chago", "b2", 4)], source: "omu-co", keys),
+    XCTAssertEqual(results(held, [made("1", "orm", "a2", 3), made("2", "ling", "b2", 2)], source: "omu-co-store", keys), [[nil, "a2", nil]])
+    XCTAssertEqual(results([held[0], made("2", "orm", "b", 5)], [made("1", "orm", "a2", 4), made("2", "chago", "b2", 4)], source: "omu-co-store", keys),
       [["a", "b", nil]])
   }
 
   func testAStoresOldCopyDoesntUndoARename() async {
     for whole in [true, false] {
       func store(_ repo: Repository, _ features: FeatureState...) {
-        whole ? repo.receive(features: features, source: "omu-co") : features.forEach { repo.receive(feature: $0, source: "omu-co") }
+        whole ? repo.receive(features: features, source: "omu-co-store") : features.forEach { repo.receive(feature: $0, source: "omu-co-store") }
       }
       let repo = Repository()
       store(repo, made("1", "pastry", "mango"))
@@ -413,14 +413,103 @@ final class RepositoryEventTests: XCTestCase {
   }
 
   func testARenamedFeatureKeepsItsKeyFromOneTheStoreStillHas() {
-    for version in [Int64(1), 5] {
+    for held in [Int64(1), 2] { // the store's copy can be older too
+      for version in [Int64(1), 5] {
+        for reversed in [false, true] {
+          let repo = Repository()
+          repo.updateFeatures([made("1", "char-siu", "durian", held)])
+          let set = [made("1", "pastry", "mango"), made("2", "char-siu", "tofu", version)]
+          repo.receive(features: reversed ? set.reversed() : set, source: "omu-co-store")
+          XCTAssertEqual(repo.feature("char-siu").string, "durian", "\(held) \(version) \(reversed)")
+          XCTAssertFalse(repo.feature("pastry").exists, "\(held) \(version) \(reversed)")
+        }
+      }
+    }
+  }
+
+  /// the first took the key the second gave up, and has changed since, which is all the store has heard
+  func testAStoresOutOfDateCopyDoesntHideTheFeatureThatHasItsKey() {
+    for held in [Int64(1), 3] {
       for reversed in [false, true] {
         let repo = Repository()
-        repo.updateFeatures([made("1", "char-siu", "durian")])
-        let set = [made("1", "pastry", "mango"), made("2", "char-siu", "tofu", version)]
-        repo.receive(features: reversed ? set.reversed() : set, source: "omu-co")
-        XCTAssertEqual(repo.feature("char-siu").string, "durian", "\(version) \(reversed)")
-        XCTAssertFalse(repo.feature("pastry").exists, "\(version) \(reversed)")
+        repo.updateFeatures([made("1", "pastry", "mango"), made("2", "juad", "tofu", held)])
+        let set = [made("1", "pastry", "durian", 2), made("2", "pastry", "old")]
+        repo.receive(features: reversed ? set.reversed() : set, source: "omu-co-store")
+        XCTAssertEqual(repo.feature("pastry").string, "durian", "\(held) \(reversed)")
+        XCTAssertEqual(repo.feature("juad").string, "tofu", "\(held) \(reversed)")
+      }
+    }
+  }
+
+  /// every set a store could still have of the features FeatureHub has sent
+  func testNoOlderSetFromAStoreChangesAnything() async {
+    let keys = ["ling", "orm", "chago", "fiona"]
+    let changes = Recorder<Set<String>>()
+    var (tried, wrong) = (0, [String]())
+    for versions in [[Int64(2), 2, 2], [1, 1, 1], [1, 2, 1]] {
+      let held = (0..<3).map { made("\($0)", keys[$0], AnyCodable("hub \($0)"), versions[$0]) }
+      // each one's possible copies
+      let copies = held.map { one in
+        keys.flatMap { key in
+          key == one.key ? [one] : (1...one.version!).map { made(one.featureId, key, "old", $0) }
+        }
+      }
+      for a in copies[0] { for b in copies[1] { for c in copies[2] {
+        for set in [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]] {
+          let repo = Repository()
+          repo.updateFeatures(held)
+          repo.addFeaturesChangedListener(changes.add)
+          repo.receive(features: set, source: "omu-co-store")
+          tried += 1
+          let now = keys.map { repo.feature($0).string }
+          if now != ["hub 0", "hub 1", "hub 2", nil] { wrong.append("\(set.map { "\($0.featureId) \($0.key) \($0.version!)" }) of \(versions): \(now)") }
+        }
+      } } }
+    }
+    XCTAssertGreaterThan(tried, 2000)
+    XCTAssertEqual(wrong.count, 0, "of \(tried), \(wrong.prefix(3))")
+    await pause(0.1)
+    XCTAssertEqual(changes.values.count, 0)
+  }
+
+  /// a store is known by its name, and anything else is FeatureHub or stands for it
+  func testASourceIsAStoreIfItsNameSaysSo() {
+    for (name, store) in [("omu-co-store", true), ("local-yaml-store", true), ("omu-co", false), ("store", false), ("omu-store-co", false)] {
+      let repo = Repository()
+      repo.contextChanging()
+      repo.receive(features: [made("1", "char-siu", "durian")], source: name)
+      XCTAssertEqual(repo.onlyHasStoredFeatures, store, name)
+      // it can say what FeatureHub's features are, which a store can't
+      repo.updateFeatures([made("1", "char-siu", "durian")])
+      repo.receive(features: [made("1", "pastry", "mango")], source: name)
+      XCTAssertEqual(repo.feature("char-siu").string, store ? "durian" : nil, name)
+      XCTAssertEqual(repo.feature("pastry").string, store ? nil : "mango", name)
+    }
+  }
+
+  /// the first took the second's key, and the second another, or was deleted. The store has yet to hear.
+  func testAStoresOldCopyUnderAKeyAnotherWasRenamedFrom() {
+    // [what FeatureHub says], [what the store still has], and what the keys pastry, char-siu and juad then have
+    let cases: [([FeatureState], [FeatureState], [String?])] = [
+      ([made("1", "char-siu", "a"), made("2", "juad", "b")], [made("1", "pastry", "x"), made("2", "char-siu", "y")], [nil, "a", "b"]),
+      ([made("1", "char-siu", "a"), made("2", "juad", "b")], [made("1", "char-siu", "a"), made("2", "pastry", "y")], [nil, "a", "b"]),
+      ([made("1", "char-siu", "a", 2), made("2", "juad", "b", 2)], [made("1", "pastry", "x"), made("2", "char-siu", "y")], [nil, "a", "b"]),
+      ([made("1", "char-siu", "a", 2), made("2", "juad", "b", 2)], [made("1", "juad", "x"), made("2", "pastry", "y")], [nil, "a", "b"]),
+      ([made("1", "char-siu", "a"), made("2", "pastry", "b")], [made("1", "pastry", "x"), made("2", "char-siu", "y")], ["b", "a", nil]),
+      ([made("1", "char-siu", "a", 2), made("2", "pastry", "b", 2)], [made("1", "pastry", "x"), made("2", "juad", "y")], ["b", "a", nil]),
+      ([made("1", "char-siu", "a", 2)], [made("1", "pastry", "x"), made("2", "char-siu", "y")], [nil, "a", nil]),
+    ]
+    for (index, (hub, stored, wanted)) in cases.enumerated() {
+      for set in [stored, stored.reversed()] {
+        for before in [false, true] {
+          for whole in [false, true] {
+            let repo = Repository()
+            if before { repo.receive(features: set, source: "omu-co-store") }
+            repo.updateFeatures(hub)
+            whole ? repo.receive(features: set, source: "omu-co-store") : set.forEach { repo.receive(feature: $0, source: "omu-co-store") }
+            XCTAssertEqual(["pastry", "char-siu", "juad"].map { repo.feature($0).string }, wanted, "\(index) \(before) \(whole)")
+          }
+        }
       }
     }
   }
@@ -437,7 +526,7 @@ final class RepositoryEventTests: XCTestCase {
   }
 
   func testTheFirstSetForAContextReplacesEverything() {
-    for source in [FeatureSource.featureHub, "omu-co"] {
+    for source in [FeatureSource.featureHub, "omu-co-store"] {
       let repo = changed(made("1", "pastry", "mango", 5), made("2", "chago", "fiona", 5))
       repo.receive(features: [made("1", "pastry", "durian", 4)], source: source)
       XCTAssertEqual(repo.feature("pastry").string, "durian", source)
@@ -449,13 +538,13 @@ final class RepositoryEventTests: XCTestCase {
     }
     // what FeatureHub said of the context before says nothing about this one
     let repo = changed(made("1", "char-siu", "durian"))
-    repo.receive(features: [made("1", "pastry", "mango")], source: "omu-co")
+    repo.receive(features: [made("1", "pastry", "mango")], source: "omu-co-store")
     XCTAssertEqual(repo.feature("pastry").string, "mango")
     XCTAssertFalse(repo.feature("char-siu").exists)
   }
 
   func testASingleUpdateBeforeTheContextsFeaturesChangesNothing() async {
-    for source in [FeatureSource.featureHub, "omu-co"] {
+    for source in [FeatureSource.featureHub, "omu-co-store"] {
       let repo = changed(made("1", "pastry", "mango"))
       let (changes, raw) = (Recorder<Set<String>>(), Recorder<RawFeatureUpdate>())
       repo.addFeaturesChangedListener(changes.add)

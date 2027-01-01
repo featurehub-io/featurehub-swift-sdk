@@ -53,6 +53,9 @@ internal final class DefaultFeatureRequestor: FeatureRequestor {
       let environments = status == 200 || status == 236 ? try decodeEnvironments(reply.body) : []
       return Response(response: reply.response, body: environments, bodyData: reply.body)
     } catch {
+      if Task.isCancelled { // the context has changed, so it isn't wanted
+        return nil
+      }
       logger.warning("couldn't get features from FeatureHub, it will be asked again later: \(kind(of: error))")
       return nil
     }
@@ -103,6 +106,8 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
   // the request that currently owns _callActive
   private var _requestCount: Int = 0
   private var _activeRequest: Int?
+  // the last request made, which is cancelled once the context changes
+  private var _asking: Task<Response<[FeatureEnvironmentCollection]>?, Never>?
   // the only request there will be for the context has failed, and who to tell of that
   private var _givenUp = false
   private var _onGivenUp: (() -> Void)?
@@ -187,6 +192,16 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
     }
   }
 
+  /// The application is starting again, so asks once more if the only request there was to be has failed
+  internal func askAgainIfGivenUp() {
+    let request: PollRequest? = lock.synchronized {
+      _givenUp && !_stopped && !_closed && !_callActive && _pendingContextChanges == 0 ? claimRequest() : nil
+    }
+    if let request = request {
+      Task { await perform(request) }
+    }
+  }
+
   private struct PollRequest {
     let id: Int
     let generation: Int
@@ -241,16 +256,33 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
   }
 
   private func perform(_ request: PollRequest) async {
-    logger.trace("asking for the features")
-
-    let response: Response<[FeatureEnvironmentCollection]>?
-    if let requestor = _requestor as? ContextFeatureRequestor {
-      response = await requestor.getFeatureStates(apiKeys: _apiKeys, contextSha: request.contextSha,
-        etag: request.etag, header: request.header, attributes: request.attributes)
-    } else {
-      response = await _requestor.getFeatureStates(apiKeys: _apiKeys, contextSha: request.contextSha,
-        etag: request.etag, header: request.header)
+    let requestor = _requestor
+    let apiKeys = _apiKeys
+    let asking: Task<Response<[FeatureEnvironmentCollection]>?, Never>? = lock.synchronized {
+      // the context may have changed since, and a request for the old one mustn't follow the new one's
+      if request.generation != _contextGeneration {
+        if _activeRequest == request.id {
+          _activeRequest = nil
+          _callActive = false
+        }
+        return nil
+      }
+      logger.trace("asking for the features")
+      let asking = Task {
+        if let requestor = requestor as? ContextFeatureRequestor {
+          return await requestor.getFeatureStates(apiKeys: apiKeys, contextSha: request.contextSha,
+            etag: request.etag, header: request.header, attributes: request.attributes)
+        }
+        return await requestor.getFeatureStates(apiKeys: apiKeys, contextSha: request.contextSha,
+          etag: request.etag, header: request.header)
+      }
+      _asking = asking
+      return asking
     }
+    guard let asking = asking else {
+      return
+    }
+    let response = await asking.value
 
     let onGivenUp: (() -> Void)? = lock.synchronized {
       defer {
@@ -258,6 +290,7 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
         if _activeRequest == request.id {
           _activeRequest = nil
           _callActive = false
+          _asking = nil
 
           if !_stopped {
             calculateNextTimerPeriod()
@@ -288,6 +321,7 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
       _givenUp = false
       // anything in flight is now for a context on its way out, so don't hold up the new one waiting for it
       _contextGeneration += 1
+      _asking?.cancel()
       _contextWaiter?.fire()
       _contextWaiter = nil
     }
@@ -399,6 +433,7 @@ internal class UseBasedEdge: EdgeService, ContextChangeAware, ContextAttributesA
       // the etag was for the old context's features
       _etag = nil
       _contextGeneration += 1
+      _asking?.cancel()
       // override  the  call active to allow for a second inflight request
       _activeRequest = nil
       _callActive = false

@@ -193,6 +193,8 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     let newHeader = attributes.header ?? ""
     let unchanged = newHeader == header
     if unchanged && phase == .running && config.repository.readiness == .ready {
+      // which only asks again if the features are a store's, as the request for FeatureHub's failed
+      _ = try? config.changeContext(attributes)
       if wasRejected {
         contextChanged()
         settle() // whatever we didn't say meanwhile
@@ -234,6 +236,12 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
   }
 
   public func shutdown() -> Future<Void, Never> {
+    // with nothing locked, as the connection and the stores can be the application's own
+    startShuttingDown()()
+    return done()
+  }
+
+  private func startShuttingDown() -> () -> Void {
     lock.lock()
     defer { lock.unlock() }
 
@@ -245,8 +253,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
     listeners = []
     finishWaiting()
     tracker.reset()
-    config.close()
-    return done()
+    return config.startClosing()
   }
 
   private func done() -> Future<Void, Never> {
@@ -307,12 +314,7 @@ public final class FeatureHubProvider: FeatureProvider, @unchecked Sendable {
 
   private func listen() {
     if listeners.isEmpty {
-      let repository = config.repository
-      listeners = [
-        repository.addReadinessListener { [weak self] _ in self?.settle() },
-        repository.addConnectionEventListener { [weak self] _ in self?.settle() },
-        repository.addFeaturesChangedListener { [weak self] _ in self?.settle() },
-      ]
+      listeners = [config.onChange { [weak self] in self?.settle() }]
     }
   }
 

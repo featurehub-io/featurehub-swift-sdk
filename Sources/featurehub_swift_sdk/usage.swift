@@ -33,7 +33,7 @@ internal final class UsagePlugins {
       do {
         try plugin.send(event)
       } catch {
-        logger.warning("a usage plugin failed to send \(name): \(error)")
+        logger.warning("a usage plugin failed to send \(name): \(kind(of: error))")
       }
     }
   }

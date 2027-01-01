@@ -162,9 +162,11 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
     }
     let newHeader = EvaluationAttributes.header(attrs) ?? ""
 
+    var onlyStored = false
     if (newHeader == oldHeader) && (oldHeader != nil) {
+      onlyStored = (internalRepo as? Repository)?.onlyHasStoredFeatures ?? false
       // unchanged, but it may not have its features yet, and until it does we still have the old ones
-      if changesFinished < changesQueued || internalRepo.readiness == .ready || featuresAreCurrent {
+      if changesFinished < changesQueued || ((internalRepo.readiness == .ready || featuresAreCurrent) && !onlyStored) {
         return lastContextChange
       }
       // its request failed, and we have been asked again
@@ -176,7 +178,9 @@ internal class ServerEvalFeatureContext: BaseClientContext, InternalContext {
     let hadFeatures = featuresAreCurrent
     let previousHeader = oldHeader
     oldHeader = newHeader
-    internalRepo.contextChanging()
+    if !onlyStored { // a store's are for this context, so stay in use
+      internalRepo.contextChanging()
+    }
     if hadFeatures {
       heldHeader = previousHeader ?? (featuresAreCurrent ? newHeader : "")
     }

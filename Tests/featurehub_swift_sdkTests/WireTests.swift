@@ -274,13 +274,26 @@ final class WireTests: XCTestCase {
               SnapshotRequestor.url(host, attributes: ["userkey": ["ling"]])]
     }
     for host in ["http://kwongpastry%40omu.example.com", "https://kwong%25pastry", "http://kwong%C3%A9:8085/uni", "http://kwongpastry%2Funi?shop=omu",
-                 "HTTP://ling:fwend@kwong%21pastry/", "http://ling:fwend@orm@kwong%3Apastry", "//kwong%25pastry", "http://[::1]%25pastry"] {
+                 "HTTP://ling:fwend@kwong%21pastry/", "http://ling:fwend@orm@kwong%3Apastry", "//kwong%25pastry", "http://[::1]%25pastry",
+                 "http://kwong%25x/", "\u{0}http://kwong%25x/", "\u{1}http://kwong%25x/", " http://kwong%25x/", "h\tttp:/\n/kwong%25x/"] {
+      XCTAssertEqual(urls(host), [nil, nil, nil, nil, nil], host)
+    }
+    // Apple's systems connect however many slashes there are, none included, and whichever way some of them lean
+    for scheme in ["http:", "HTTPS:", " http:"] {
+      for slashes in ["", "/", "\\", "//", "/\\", "\\/", "\\\\", "///", "/\\/", "//\\/"] {
+        for name in ["kwong%61x/", "ling@kwong%C3%A9", "ling:fwend@orm@kwong%25pastry:8085/uni"] {
+          XCTAssertEqual(urls(scheme + slashes + name), [nil, nil, nil, nil, nil], scheme + slashes + name)
+        }
+      }
+    }
+    for host in ["\\\\kwong%61x/", "/\\kwong%61x/", "///kwong%61x/"] {
       XCTAssertEqual(urls(host), [nil, nil, nil, nil, nil], host)
     }
     // anywhere else can have one
     for host in ["http://omu.example.com/kwong%20pastry", "http://li%40ng:kwong%25pastry@omu.example.com:8085", "http://ling:fwend@kwong%25pastry@omu.example.com",
                  "http://omu.example.com?shop=omu%26co",
-                 "http://omu.example.com?shop=http://omu%26co", "http://omu.example.com/a//kwong%25pastry", "http://[fe80::1%25en0]:8085/uni"] {
+                 "http://omu.example.com?shop=http://omu%26co", "http://omu.example.com/a//kwong%25pastry", "http:/omu.example.com/kwong%20pastry", "omu.example.com:8085/kwong%20pastry",
+                 "omu.example.com/kwong%20pastry", "http://[fe80::1%25en0]:8085/uni"] {
       XCTAssertFalse(urls(host).contains(nil), host)
     }
   }

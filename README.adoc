@@ -107,7 +107,8 @@ try config.streaming()          // as soon as they change
 
 Passive polling is the default, every 360 seconds, as it is usually the best choice for a mobile app: it does nothing in
 the background, and the feature you are evaluating is never held up, as the update happens behind it. An interval is
-either 0, which is to only ask once, or at least 5 seconds. FeatureHub can ask for a different interval.
+either 0, which is to only ask once (if that fails, `start()` asks once more), or at least 5 seconds. FeatureHub can ask
+for a different interval.
 
 Streaming keeps a connection open to FeatureHub, and reconnects when it is lost. It can only be for one API key. How long
 it waits before reconnecting, and how many times it tries, can be changed with a `ReconnectPolicy`.
@@ -156,6 +157,9 @@ They are called from a queue of the SDK's, not from the main one. If the readine
 comes, it is only told the latest, which can be the same as it was told before. So a listener can be told `stalled` without
 ever being told `ready`. Both mean that there are features to use, so if you are waiting for the first ones, go on for either.
 
+Listeners are told one after another, so one that takes a long time holds up the others. It doesn't hold up the SDK, and
+can wait for another thread that uses it.
+
 === Overriding features
 
 While you are developing, a `FeatureValueInterceptor` can decide the values of features. It is only asked about features
@@ -194,13 +198,18 @@ a proxy for example.
 * `featureSource(_:)` gets them from anything else. With a server evaluated key, give what you fetch for a context to
 `receiver(forContext:)`, so that an answer which comes late isn't taken for the next context's.
 * `featureStore(_:)` attaches a `FeatureStore`, which can keep the features and supply them until FeatureHub does. If
-`FeatureStoreTarget.sendsContext` is true the features are for one context, so keep each context's apart.
+`FeatureStoreTarget.sendsContext` is true the features are for one context, so keep each context's apart. The `source`
+your store gives with its features has to end in `-store`, `my-cache-store` for example. With any other name they are
+taken to be FeatureHub's own. For the same reason the name a `featureSource(_:)` gives must not end that way.
 * `usagePlugin(_:)` is given what you pass to `recordUsage(_:context:params:)`, to send on to an analytics tool.
 
 === What is logged
 
 The SDK logs with https://github.com/apple/swift-log[swift-log], and never logs an API key, a password, the query of a URL
 or the user's context.
+
+If you write your own `LogHandler`, it must not wait for another thread that uses the SDK, as the SDK may be holding a lock
+while it logs, and neither would ever finish.
 
 Apple's own networking can. If the environment variable `CFNETWORK_DIAGNOSTICS` is set for your app, the system's log has
 each request in full, with its API key, any password and the user's context. It is off unless you set it, so only do that

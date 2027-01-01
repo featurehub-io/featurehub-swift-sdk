@@ -72,6 +72,9 @@ internal extension Repository {
   /// context, which changes nothing.
   @discardableResult
   func changeContext(_ attributes: EvaluationAttributes) throws -> Task<Void, Never>? {
+    if clientEval { // the context makes no difference, but this is the application asking again
+      polling?.askAgainIfGivenUp()
+    }
     guard let context = newContext() as? ServerEvalFeatureContext else {
       return nil
     }
@@ -91,6 +94,12 @@ internal extension Repository {
     }
   }
 
+  /// Closes it at once, except for its connection and stores, which what this returns does. Call that with nothing
+  /// locked, as they can be the application's own.
+  func startClosing() -> () -> Void {
+    markClosed()
+  }
+
   /// it has been closed, so there will be no more features
   var isClosed: Bool {
     closedForGood
@@ -99,6 +108,11 @@ internal extension Repository {
   /// The last request for features failed, and as they are only polled for once nothing will ask again
   var hasGivenUp: Bool {
     polling?.hasGivenUp ?? false
+  }
+
+  /// called when the readiness, the connection or the features have changed, even while an application's listener is busy
+  func onChange(_ listener: @escaping () -> Void) -> FeatureHubListener {
+    repo.addOwnListener(listener)
   }
 
   /// called each time `hasGivenUp` becomes true

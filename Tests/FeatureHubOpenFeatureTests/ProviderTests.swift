@@ -3,7 +3,7 @@ import Foundation
 import OpenFeature
 import XCTest
 @testable import FeatureHubOpenFeature
-@testable import featurehub_swift_sdk
+@_spi(FeatureHub) @testable import featurehub_swift_sdk
 
 /// answers when the test says so
 private final class Source: EdgeService {
@@ -187,6 +187,21 @@ final class ProviderTests: XCTestCase {
     await expect(events, ["error providerFatal"])
   }
 
+  /// nothing more is asked for once the connection was rejected, so a new plan has nothing to wait for
+  func testAPlanThatChangesWhileFatalChangesNothing() async throws {
+    let (provider, _, source, events) = try setUp("omu/ling", onContext: { source, _ in source.target.receiver.receiveFailure() })
+    await provider.initialize(initialContext: on("free")).value
+    let began = Date()
+    for plan in ["paid", "free"] {
+      await provider.onContextSet(oldContext: nil, newContext: on(plan)).value
+      XCTAssertEqual(provider.status, .fatal)
+      assertThrows(.providerFatal) { try provider.getStringEvaluation(key: "orm", defaultValue: "", context: on(plan)) }
+    }
+    XCTAssertLessThan(Date().timeIntervalSince(began), 1)
+    await expect(events, ["error providerFatal"])
+    XCTAssertEqual(source.contexts, ["plan=free,userkey=ling"])
+  }
+
   func testStoppingWithTheFirstFeaturesIsReadyThenStale() async throws {
     let (provider, _, source, events) = try setUp("omu/ling*orm")
     source.send(made("orm", "x"))
@@ -204,6 +219,15 @@ final class ProviderTests: XCTestCase {
     await provider.initialize(initialContext: nil).value
     source.send(made("a", "2", version: 2), made("b", "1"), made("d", "1"))
     await expect(events, ["ready", "changed [\"a\", \"c\", \"d\"]"])
+  }
+
+  func testADeletionIsReported() async throws {
+    let (provider, _, source, events) = try setUp("omu/ling*orm")
+    source.send(made("chago", "1"), made("tofu", "1"))
+    await provider.initialize(initialContext: nil).value
+    source.target.receiver.receive(deleted: made("chago", "1", version: 2), source: FeatureSource.featureHub)
+    await expect(events, ["ready", "changed [\"chago\"]"])
+    assertThrows(.flagNotFound) { try provider.getStringEvaluation(key: "chago", defaultValue: "", context: nil) }
   }
 
   func testChangesWithoutANewVersionAreReported() async throws {
@@ -257,20 +281,43 @@ final class ProviderTests: XCTestCase {
     XCTAssertEqual(answers.requests, 2)
   }
 
+  func testANewPlanIsAskedForThoughTheFirstNeverHadFeatures() async throws {
+    for timedOut in [true, false] {
+      let answers = FirstUnavailable.self
+      answers.reset()
+      let configuration = URLSessionConfiguration.ephemeral
+      configuration.protocolClasses = [answers]
+      let config = try EdgeFeatureHubConfig("http://omu.invalid", ["omu/ling"]).sessionConfiguration(configuration).passivePolling(60)
+      let provider = FeatureHubProvider(config, waitForReady: timedOut ? 1.5 : 5)
+      let start = provider.initialize(initialContext: on("free"))
+      let end = Date() + 3
+      while answers.requests < 1 && Date() < end { try await Task.sleep(nanoseconds: 5_000_000) }
+      if timedOut { await start.value }
+      XCTAssertEqual(provider.status, timedOut ? .error : .notReady)
+
+      await provider.onContextSet(oldContext: on("free"), newContext: on("paid")).value
+      XCTAssertEqual(provider.status, .ready)
+      XCTAssertEqual(answers.contexts, ["plan=free,userkey=ling", "plan=paid,userkey=ling"])
+      await start.value
+      await provider.shutdown().value
+    }
+  }
+
   /// a server that is unavailable for the first request
   private final class FirstUnavailable: URLProtocol {
     private static let lock = NSLock()
-    private static var count = 0
-    static var requests: Int { lock.synchronized { count } }
-    static func reset() { lock.synchronized { count = 0 } }
+    private static var asked: [String] = []
+    static var contexts: [String] { lock.synchronized { asked } }
+    static var requests: Int { contexts.count }
+    static func reset() { lock.synchronized { asked = [] } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
     override func startLoading() {
       let first: Bool = FirstUnavailable.lock.synchronized {
-        FirstUnavailable.count += 1
-        return FirstUnavailable.count == 1
+        FirstUnavailable.asked.append(request.value(forHTTPHeaderField: "x-featurehub") ?? "")
+        return FirstUnavailable.asked.count == 1
       }
       client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: first ? 503 : 200, httpVersion: nil, headerFields: nil)!,
         cacheStoragePolicy: .notAllowed)
@@ -434,10 +481,124 @@ final class ProviderTests: XCTestCase {
 
   func testAStoresFeaturesAreForTheFirstContext() async throws {
     let (provider, _, source, events) = try setUp("omu/ling", wait: 0.3)
-    source.target.receiver.receive(features: [made("who", "stored")], source: "char-siu")
+    source.target.receiver.receive(features: [made("who", "stored")], source: "char-siu-store")
     await provider.initialize(initialContext: on("always-wonder")).value
     XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")).value, "stored")
     await expect(events, ["ready"])
+  }
+
+  func testTheSameContextAgainAsksAgainIfOnlyAStoreHadFeatures() async throws {
+    let (provider, config, source, events) = try setUp("omu/ling", onContext: { source, header in
+      if source.contexts.count == 2 { source.send(made("who", header, version: 2)) }
+    })
+    config.repo.receive(features: [made("who", "stored")], source: "char-siu-store")
+    await provider.initialize(initialContext: on("free")).value
+    await expect(events, ["ready"])
+    for _ in 0..<2 {
+      await provider.onContextSet(oldContext: on("free"), newContext: on("free")).value
+      await expect(events, ["ready", "changed [\"who\"]"])
+    }
+    XCTAssertEqual(source.contexts, ["plan=free,userkey=ling", "plan=free,userkey=ling"])
+    XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("free")).value, "plan=free,userkey=ling")
+  }
+
+  func testAListenerThatBlocksDoesNotHoldUpTheProvider() async throws {
+    let (provider, config, source, events) = try setUp("omu/ling", wait: 3, onContext: { source, header in
+      DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { source.send(made("who", header)) }
+    })
+    let (blocked, release) = (OneShot(), DispatchSemaphore(value: 0))
+    defer { release.signal() }
+    config.repository.addReadinessListener { _ in
+      blocked.fire()
+      release.wait()
+    }
+    await blocked.wait(5)
+    let began = Date()
+    await provider.initialize(initialContext: on("free")).value
+    XCTAssertEqual(provider.status, .ready)
+    await provider.onContextSet(oldContext: on("free"), newContext: on("paid")).value
+    XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("paid")).value, "plan=paid,userkey=ling")
+    XCTAssertLessThan(Date().timeIntervalSince(began), 1)
+    source.send(made("who", "tofu", version: 2))
+    source.target.receiver.receiveFailure()
+    await expect(events, ["ready", "reconciling", "contextChanged", "changed [\"who\"]", "stale"])
+  }
+
+  func testAFailureIsReportedWhileAListenerIsBlocked() async throws {
+    for (key, features) in [("omu/ling", false), ("omu/ling", true), ("omu/ling*orm", false), ("omu/ling*orm", true)] {
+      let (provider, config, source, events) = try setUp(key, wait: 3)
+      let (blocked, release) = (OneShot(), DispatchSemaphore(value: 0))
+      defer { release.signal() }
+      config.repository.addReadinessListener { _ in
+        blocked.fire()
+        release.wait()
+      }
+      await blocked.wait(5)
+      let starting = provider.initialize(initialContext: on("free"))
+      while key == "omu/ling" && source.contexts.isEmpty { try await Task.sleep(nanoseconds: 5_000_000) }
+      if features {
+        source.send(made("who", "tofu"))
+        await starting.value
+      }
+      source.target.receiver.receiveFailure()
+      await starting.value
+      await expect(events, features ? ["ready", "stale"] : ["error providerFatal"])
+    }
+  }
+
+  /// a store that waits, as it is closed and let go, for another thread that uses the provider
+  private final class Waiting: FeatureStore {
+    let wait: (String) -> Void
+    init(_ wait: @escaping (String) -> Void) { self.wait = wait }
+    deinit { wait("let go") }
+    func attach(_ target: FeatureStoreTarget) throws {}
+    func close() { wait("closed") }
+  }
+
+  func testAStoreIsClosedWithNothingLocked() async throws {
+    let (provider, config, _, _) = try setUp("omu/ling", onContext: { source, header in source.send(made("who", header)) })
+    let lock = NSLock()
+    var waited: [String] = []
+    config.featureStore(Waiting { what in
+      let done = DispatchSemaphore(value: 0)
+      Thread.detachNewThread {
+        _ = try? provider.getStringEvaluation(key: "who", defaultValue: "", context: on("free"))
+        done.signal()
+      }
+      let result = done.wait(timeout: .now() + 1) == .success
+      lock.synchronized { waited.append("\(what) \(result)") }
+    })
+    await provider.initialize(initialContext: on("free")).value
+    await provider.shutdown().value
+    XCTAssertEqual(lock.synchronized { waited }, ["closed true", "let go true"])
+    // and it is closed from the moment that it is shut down
+    XCTAssertTrue(config.isClosed)
+  }
+
+  /// nothing is locked while an event is told, so what hears it can wait for another thread that uses the provider
+  func testAnEventsSubscriberCanWaitForAnotherThread() async throws {
+    for fatal in [false, true] {
+      let (provider, _, source, _) = try setUp("omu/ling", onContext: { source, header in
+        if !fatal { source.send(made("who", header)) }
+      })
+      if fatal { source.target.receiver.receiveFailure() }
+      let told = expectation(description: "told")
+      let once = NSLock()
+      provider.observe().sink { event in
+        guard once.try() else { return }
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+          await provider.onContextSet(oldContext: on("free"), newContext: on("paid")).value
+          _ = try? provider.getStringEvaluation(key: "who", defaultValue: "", context: on("paid"))
+          await provider.shutdown().value
+          done.signal()
+        }
+        XCTAssertEqual(done.wait(timeout: .now() + 3), .success, "\(fatal)")
+        told.fulfill()
+      }.store(in: &subscriptions)
+      await provider.initialize(initialContext: on("free")).value
+      await fulfillment(of: [told], timeout: 5)
+    }
   }
 
   func testAContextThatCantBeSentIsAnError() async throws {
@@ -742,6 +903,22 @@ final class ProviderTests: XCTestCase {
         assertThrows(.providerNotReady) { try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("always-wonder")) }
         XCTAssertEqual(answers.headers.count, 1)
         await expect(events, ["error general"])
+      }
+    }
+  }
+
+  func testInitialisingAgainAfterTheOnlyRequestFailedAsksAgain() async throws {
+    for key in ["omu/ling", "omu/ling*orm"] {
+      for active in [false, true] {
+        let (provider, answers, events) = try polling(key, 0, active: active) { count, _ in count == 0 ? nil : "tofu" }
+        await provider.initialize(initialContext: on("free")).value
+        await expect(events, ["error general"])
+        await provider.initialize(initialContext: on("free")).value
+        await expect(events, ["error general", "ready"])
+        XCTAssertEqual(try provider.getStringEvaluation(key: "who", defaultValue: "", context: on("free")).value, "tofu", key)
+        // it is running, so has nothing to ask for
+        await provider.initialize(initialContext: on("free")).value
+        XCTAssertEqual(answers.headers.count, 2, "\(key) \(active)")
       }
     }
   }

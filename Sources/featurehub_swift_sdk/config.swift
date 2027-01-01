@@ -150,12 +150,15 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
   // MARK: how to get features. These have to be used before asking for a context.
 
   private func useEdge(_ provider: @escaping (InternalFeatureRepository, FeatureHubConfig) -> EdgeService) {
-    lock.synchronized {
+    // the last one can hold something of the application's, so is let go once this is unlocked
+    let last: ((InternalFeatureRepository, FeatureHubConfig) -> EdgeService)? = lock.synchronized {
       if _edge != nil {
         logger.warning("the connection has already started, so changing how it works has no effect")
       }
-      _edgeProvider = provider
+      defer { _edgeProvider = provider }
+      return _edgeProvider
     }
+    _ = last
   }
 
   private func usePolling(_ interval: Int, active: Bool) {
@@ -249,6 +252,7 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
   /// `poll()` is called when the first context is asked for and each time a feature is used,
   /// `context_change()` when the context has changed, if it is sent the context, and what it
   /// then asks for should go to `receiver(forContext:)`.
+  /// It can call itself anything that doesn't end in `-store`, which says the features are only a store's.
   @discardableResult
   public func featureSource(_ source: @escaping (FeatureSourceTarget) -> EdgeService) -> EdgeFeatureHubConfig {
     useEdge { [unowned self] repo, _ in
@@ -392,7 +396,12 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
     }
   }
 
+  /// Connects, in the background. With an interval of 0 the features are only asked for once, so if that failed calling
+  /// this again asks once more.
   public func start() -> ClientContext {
+    if clientEval { // otherwise building the context asks
+      polling?.askAgainIfGivenUp()
+    }
     let ctx = newContext()
 
     Task.detached(operation: { // background this update
@@ -417,11 +426,13 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
   public func waitForReadiness(timeoutInSeconds: TimeInterval = 10) async -> Readiness {
     let repo = self.repo
     let waiter = OneShot()
-    let listener = repo.addReadinessListener { readiness in
-      if readiness != .notReady {
+    let look = { [weak repo] in
+      if repo?.readiness != .notReady {
         waiter.fire()
       }
     }
+    let listener = repo.addOwnListener(look)
+    look()
     let asking = askAgainWhileWaiting()
     await waiter.wait(timeoutInSeconds)
     asking?.cancel()
@@ -431,17 +442,25 @@ public class EdgeFeatureHubConfig: FeatureHubConfig {
 
   /// Stops getting updates, for good. The features that have been received can still be used.
   public func close() {
+    markClosed()()
+  }
+
+  /// It is closed at once, and what this returns closes the connection and the stores. They can be the application's
+  /// own, so nothing should be locked when that is called.
+  internal func markClosed() -> () -> Void {
     let (edge, stores): (EdgeService?, [FeatureStore]) = lock.synchronized {
       _closed = true
       defer { _stores = [] }
       return (_edge, _stores)
     }
-    if let polling = edge as? UseBasedEdge {
-      polling.closeForGood()
-    } else {
-      edge?.close()
+    return {
+      if let polling = edge as? UseBasedEdge {
+        polling.closeForGood()
+      } else {
+        edge?.close()
+      }
+      stores.forEach { $0.close() }
     }
-    stores.forEach { $0.close() }
   }
 }
 

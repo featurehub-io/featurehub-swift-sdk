@@ -68,7 +68,8 @@ public struct FeatureStoreTarget {
 /// Keeps features somewhere else, so they are there before FeatureHub has answered or when it can't be
 /// reached.
 public protocol FeatureStore: AnyObject {
-  /// Gives the receiver any features the store holds, using a source of its own, and if it keeps a copy,
+  /// Gives the receiver any features the store holds, using a source of its own whose name has to end in `-store`
+  /// (`my-cache-store`, say) or they are taken to be FeatureHub's, and if it keeps a copy,
   /// follows the repository's raw updates. It must ignore updates from its own source.
   func attach(_ target: FeatureStoreTarget) throws
   /// stop following updates

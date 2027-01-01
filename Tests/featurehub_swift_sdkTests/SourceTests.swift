@@ -314,6 +314,223 @@ final class SourceTests: XCTestCase {
     second.close()
   }
 
+  func testAFailureWhileASourceIsBeingMadeIsKept() async throws {
+    let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { [source = Calls()] target in
+      target.receiver.receiveFailure()
+      return source
+    }
+    let context = try await config.newContext().user("ling").attribute("plan", "free").build()
+    XCTAssertTrue(config.connectionFailed)
+    XCTAssertEqual(context.readiness, .failed)
+    config.close()
+  }
+
+  /// nothing is locked while a listener is told, so it can wait for another thread that uses the SDK
+  func testAListenerCanWaitForAnotherThread() async throws {
+    let state = { FeatureState(featureId: "1", key: "who", version: $0, type: .string, value: "tofu") }
+    for whileMade in [false, true] {
+      for kind in ["connection", "readiness", "changes", "raw", "feature"] {
+        let source = Calls()
+        var target: FeatureSourceTarget?
+        let happens = { (receiver: FeatureReceiver) in
+          receiver.receive(features: [state(1)], source: FeatureSource.featureHub)
+          receiver.receive(feature: state(2), source: FeatureSource.featureHub)
+          receiver.receiveFailure()
+        }
+        let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource {
+          target = $0
+          if whileMade {
+            happens($0.receiver)
+            usleep(50_000) // so the listener is told before this is finished
+          }
+          return source
+        }
+        let finished = Recorder<Bool>()
+        let first = NSLock()
+        let listener = {
+          guard first.try() else { return }
+          let done = DispatchSemaphore(value: 0)
+          Task.detached {
+            let context = config.newContext().user("ling").attribute("plan", "paid")
+            _ = try? await context.build()
+            _ = (context.string("who"), context.readiness, config.connectionFailed)
+            config.repository.addReadinessListener { _ in }.cancel()
+            config.close()
+            done.signal()
+          }
+          finished.add(done.wait(timeout: .now() + 5) == .success)
+        }
+        let repository = config.repository
+        switch kind {
+        case "connection": repository.addConnectionEventListener { _ in listener() }
+        case "readiness": repository.addReadinessListener { if $0 != .notReady { listener() } }
+        case "changes": repository.addFeaturesChangedListener { _ in listener() }
+        case "raw": repository.addRawFeatureUpdateListener { _ in listener() }
+        default: _ = repository.feature("who").addListener { _ in listener() }
+        }
+        _ = try await config.newContext().user("ling").attribute("plan", "free").build()
+        if !whileMade { happens(try XCTUnwrap(target).receiver) }
+        await waitUntil(6) { !finished.values.isEmpty }
+        XCTAssertEqual(finished.values, [true], "\(kind) \(whileMade)")
+      }
+    }
+  }
+
+  /// does something as it is let go
+  private final class LastWords {
+    let say: () -> Void
+    init(_ say: @escaping () -> Void) { self.say = say }
+    deinit { say() }
+  }
+
+  /// whether it finishes, on a thread of its own as otherwise nothing would if it doesn't
+  private func finishes(_ block: @escaping () -> Void) async -> Bool {
+    let done = Recorder<Bool>()
+    Thread.detachNewThread {
+      block()
+      done.add(true)
+    }
+    let end = Date() + 2
+    while done.values.isEmpty && Date() < end { await pause(0.01) }
+    return !done.values.isEmpty
+  }
+
+  /// what only a listener holds is let go with it, and may then use the SDK, from another thread too
+  func testAListenerIsLetGoWithNothingLocked() async throws {
+    for kind in ["connection", "readiness", "changes", "raw", "feature"] {
+      let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { [source = Calls()] _ in source }
+      let repository = config.repository
+      func add(_ listener: @escaping () -> Void) -> FeatureHubListener {
+        switch kind {
+        case "connection": return repository.addConnectionEventListener { _ in listener() }
+        case "readiness": return repository.addReadinessListener { _ in listener() }
+        case "changes": return repository.addFeaturesChangedListener { _ in listener() }
+        case "raw": return repository.addRawFeatureUpdateListener { _ in listener() }
+        default: return repository.feature("who").addListener { _ in listener() }
+        }
+      }
+      let other = add {}
+      let said = Recorder<Bool>()
+      var held: LastWords? = LastWords {
+        other.cancel()
+        config.close()
+        let done = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+          add {}.cancel()
+          config.repo.receiveFailure()
+          done.signal()
+        }
+        said.add(done.wait(timeout: .now() + 1) == .success)
+      }
+      let listener = add { [held] in _ = held }
+      held = nil
+      await pause(0.05) // it may be being told how things are
+      XCTAssertEqual(said.values, [], kind)
+      let finished = await finishes { listener.cancel() }
+      XCTAssertTrue(finished, kind)
+      XCTAssertEqual(said.values, [true], kind)
+    }
+  }
+
+  func testAReplacedSourceIsLetGoWithNothingLocked() async throws {
+    let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"])
+    let said = Recorder<Bool>()
+    var held: LastWords? = LastWords {
+      let done = DispatchSemaphore(value: 0)
+      Thread.detachNewThread {
+        _ = config.repository
+        done.signal()
+      }
+      said.add(done.wait(timeout: .now() + 1) == .success)
+    }
+    config.featureSource { [held] _ in
+      _ = held
+      return Calls()
+    }
+    held = nil
+    try config.passivePolling(60)
+    XCTAssertEqual(said.values, [true])
+  }
+
+  func testAListenerThatBlocksDoesNotHoldUpWaitingForReadiness() async throws {
+    var target: FeatureSourceTarget?
+    let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { [source = Calls()] in target = $0; return source }
+    let (blocked, release) = (OneShot(), DispatchSemaphore(value: 0))
+    defer { release.signal() }
+    config.repository.addReadinessListener { _ in
+      blocked.fire()
+      release.wait()
+    }
+    _ = config.newContext()
+    await blocked.wait(5)
+    let began = Date()
+    let waiting = Task { await config.waitForReadiness(timeoutInSeconds: 3) }
+    await pause(0.1)
+    try XCTUnwrap(target).receiver.receive(features: [], source: FeatureSource.featureHub)
+    let readiness = await waiting.value
+    XCTAssertEqual(readiness, .ready)
+    let again = await config.waitForReadiness(timeoutInSeconds: 3)
+    XCTAssertEqual(again, .ready)
+    XCTAssertLessThan(Date().timeIntervalSince(began), 1)
+    config.close()
+  }
+
+  /// whatever the source calls itself, it has answered
+  func testASourceThatHasAnsweredIsNotToldOfTheSameContextAgain() async throws {
+    for name in [FeatureSource.featureHub, "omu&co"] {
+      for stored in [false, true] {
+        let source = Calls()
+        var target: FeatureSourceTarget?
+        let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { target = $0; return source }
+        if stored { config.repo.receive(features: [], source: "char-siu-store") }
+        let context = config.newContext().user("ling")
+        for plan in ["free", "paid"] {
+          try await context.attribute("plan", plan).build()
+          try XCTUnwrap(target).receiver(forContext: "plan=\(plan),userkey=ling").receive(features: [], source: name)
+          for _ in 0..<3 { try await context.build() }
+        }
+        XCTAssertEqual(source.made.values.filter { $0 == "context" }.count, 2, "\(name) \(stored)")
+        config.close()
+      }
+    }
+  }
+
+  /// it can't say that it failed, only not give us any features
+  func testASourceThatFailedIsToldOfTheSameContextAgain() async throws {
+    final class Failing: EdgeService {
+      let told = Recorder<String>()
+      var target: FeatureSourceTarget?
+      func poll() async {}
+      func context_change(_ header: String) async {
+        told.add(header)
+        // the first try for each plan fails
+        guard told.values.filter({ $0 == header }).count > 1 else { return }
+        let state = FeatureState(featureId: "1", key: "who", version: 1, type: .string, value: AnyCodable(header))
+        target?.receiver(forContext: header).receive(features: [state], source: FeatureSource.featureHub)
+      }
+      func close() {}
+    }
+    let source = Failing()
+    let config = try EdgeFeatureHubConfig("http://localhost", ["uni/ling"]).featureSource { source.target = $0; return source }
+    let context = config.newContext().user("ling")
+    var told: [String] = []
+    for plan in ["free", "paid"] {
+      let header = "plan=\(plan),userkey=ling"
+      try await context.attribute("plan", plan).build()
+      XCTAssertNotEqual(context.readiness, .ready)
+      XCTAssertNotEqual(context.string("who"), header)
+      await pause(0.1)
+      XCTAssertEqual(source.told.values, told + [header]) // nothing tells it by itself
+      try await context.build()
+      XCTAssertEqual(context.string("who"), header)
+      XCTAssertEqual(context.readiness, .ready)
+      try await context.build()
+      told += [header, header]
+      XCTAssertEqual(source.told.values, told)
+    }
+    config.close()
+  }
+
   /// a source that is closed before its turn isn't asked for anything
   func testAClosedSourceIsNotToldOfAContext() async throws {
     var late = 0

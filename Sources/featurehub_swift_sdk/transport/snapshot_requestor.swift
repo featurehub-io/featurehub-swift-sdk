@@ -82,6 +82,9 @@ internal final class SnapshotRequestor: ContextFeatureRequestor {
       }
       logger.warning("the features server answered with \(status), it will be asked again later")
     } catch {
+      if Task.isCancelled { // the context has changed, so it isn't wanted
+        return nil
+      }
       logger.warning("couldn't get features from the features server, it will be asked again later: \(kind(of: error))")
     }
     return nil
